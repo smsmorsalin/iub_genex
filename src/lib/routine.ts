@@ -1,0 +1,147 @@
+export type Section = {
+  id: string;
+  courseId: string;
+  courseName: string;
+  section: number;
+  credit: number;
+  time: string;
+  faculty: string;
+  seats: number;
+  kind: "Theory" | "Lab";
+};
+
+export type ParsedTime = {
+  days: string[];
+  start: number;
+  end: number;
+};
+
+export type RoutinePrefs = {
+  earliestStart?: number | null;
+  daysOff?: string[];
+  limit?: number;
+};
+
+const TIME_PATTERN = /^([ASMTWR]+):\s*(\d{2}):?(\d{2})-(\d{2}):?(\d{2})$/;
+
+export function parseTime(slot: string): ParsedTime | null {
+  const match = slot.trim().match(TIME_PATTERN);
+  if (!match) return null;
+  const [, days, h1, m1, h2, m2] = match;
+  const sh = Number(h1);
+  const sm = Number(m1);
+  const eh = Number(h2);
+  const em = Number(m2);
+  if ([sh, sm, eh, em].some((n) => !Number.isFinite(n))) return null;
+  if (sm > 59 || em > 59 || sh > 23 || eh > 23) return null;
+  const start = sh * 60 + sm;
+  const end = eh * 60 + em;
+  if (end <= start) return null;
+  return { days: [...new Set(days.split(""))], start, end };
+}
+
+export function clashes(
+  a: Pick<Section, "time">,
+  b: Pick<Section, "time">,
+): boolean {
+  const x = parseTime(a.time);
+  const y = parseTime(b.time);
+  if (!x || !y) return false; // unknown times must be flagged, not claimed clash-free
+  return (
+    x.days.some((day) => y.days.includes(day)) &&
+    x.start < y.end &&
+    y.start < x.end
+  );
+}
+
+export function passesPrefs(section: Section, prefs: RoutinePrefs): boolean {
+  const parsed = parseTime(section.time);
+  if (!parsed) return true; // unknown time: keep, but the UI warns
+  if (prefs.earliestStart != null && parsed.start < prefs.earliestStart) {
+    return false;
+  }
+  if (
+    prefs.daysOff &&
+    prefs.daysOff.length > 0 &&
+    parsed.days.some((day) => prefs.daysOff?.includes(day))
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export function generateRoutines(
+  sections: Section[],
+  wantedIds: string[],
+  prefs: RoutinePrefs = {},
+): Section[][] {
+  const limit = prefs.limit ?? 12;
+  const wanted = [...new Set(wantedIds)];
+  if (wanted.length === 0) return [];
+
+  const groups = wanted
+    .map((id) =>
+      sections.filter(
+        (section) =>
+          section.courseId === id &&
+          section.seats > 0 &&
+          passesPrefs(section, prefs),
+      ),
+    )
+    .sort((a, b) => a.length - b.length);
+
+  if (groups.some((group) => group.length === 0)) return [];
+
+  const results: Section[][] = [];
+
+  function pick(index: number, chosen: Section[]) {
+    if (results.length >= limit) return;
+    if (index === groups.length) {
+      results.push(
+        [...chosen].sort((a, b) => a.courseId.localeCompare(b.courseId)),
+      );
+      return;
+    }
+    for (const section of groups[index]) {
+      if (!chosen.some((chosenSection) => clashes(chosenSection, section))) {
+        pick(index + 1, [...chosen, section]);
+      }
+    }
+  }
+
+  pick(0, []);
+  return results;
+}
+
+export function hasUnknownTimes(routine: Section[]): boolean {
+  return routine.some((section) => parseTime(section.time) === null);
+}
+
+export type BackupOption = {
+  courseId: string;
+  courseName: string;
+  options: Section[];
+};
+
+export function backupSectionsFor(
+  routine: Section[],
+  allSections: Section[],
+  prefs: RoutinePrefs = {},
+): BackupOption[] {
+  return routine.map((chosen) => {
+    const others = routine.filter((section) => section.id !== chosen.id);
+    const options = allSections.filter(
+      (candidate) =>
+        candidate.courseId === chosen.courseId &&
+        candidate.id !== chosen.id &&
+        candidate.seats > 0 &&
+        passesPrefs(candidate, prefs) &&
+        !others.some((other) => clashes(other, candidate)),
+    );
+    return {
+      courseId: chosen.courseId,
+      courseName: chosen.courseName,
+      options,
+    };
+  });
+}

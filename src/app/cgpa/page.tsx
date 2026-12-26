@@ -1,0 +1,419 @@
+"use client";
+
+import { useState } from "react";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  Calculator,
+  GraduationCap,
+  Plus,
+  RotateCcw,
+  Trash2,
+  TrendingUp,
+} from "lucide-react";
+import { PageHeader } from "@/components/page-header";
+import {
+  DEFAULT_CALC_ROWS,
+  DEFAULT_COURSES,
+} from "@/lib/sample-data";
+import {
+  GRADE_POINTS,
+  GRADE_VALUES,
+  LETTER_GRADES,
+  calculateCgpa,
+  computeCgpaFromRecords,
+  computeGpaCredits,
+  isLetterGrade,
+  type CgpaRow,
+  type CourseRecord,
+  type GradeValue,
+} from "@/lib/grades";
+import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
+
+function effectiveCredits(rows: CgpaRow[], prevCredits: number) {
+  let credits = prevCredits;
+  for (const row of rows) {
+    if (!isLetterGrade(row.grade)) continue;
+    if (!Number.isFinite(row.credits) || row.credits <= 0) continue;
+    if (row.oldGrade && isLetterGrade(row.oldGrade)) continue;
+    credits += row.credits;
+  }
+  return credits;
+}
+
+export default function CgpaPage() {
+  const [rows, setRows, rowsReady] = useStoredState<CgpaRow[]>(
+    STORAGE_KEYS.calc,
+    DEFAULT_CALC_ROWS,
+  );
+  const [storedCourses] = useStoredState<CourseRecord[]>(
+    STORAGE_KEYS.grades,
+    DEFAULT_COURSES,
+  );
+
+  const [prevCgpa, setPrevCgpa] = useState("");
+  const [prevCredits, setPrevCredits] = useState("");
+  const [loadedFromGrades, setLoadedFromGrades] = useState(false);
+
+  const safeRows = Array.isArray(rows) ? rows : DEFAULT_CALC_ROWS;
+  const courses = Array.isArray(storedCourses) ? storedCourses : DEFAULT_COURSES;
+
+  const prevCgpaNum = Math.min(4, Math.max(0, Number(prevCgpa) || 0));
+  const prevCreditsNum = Math.max(0, Number(prevCredits) || 0);
+  const result = calculateCgpa(safeRows, {
+    cgpa: prevCgpaNum,
+    credits: prevCreditsNum,
+  });
+  const totalCredits = effectiveCredits(safeRows, prevCreditsNum);
+  const delta = prevCreditsNum > 0 ? result - prevCgpaNum : null;
+
+  const myCgpa = computeCgpaFromRecords(courses);
+  const myCredits = computeGpaCredits(courses);
+
+  function updateRow(id: string, patch: Partial<CgpaRow>) {
+    setRows((current) =>
+      (Array.isArray(current) ? current : DEFAULT_CALC_ROWS).map((row) =>
+        row.id === id ? { ...row, ...patch } : row,
+      ),
+    );
+  }
+
+  function addRow() {
+    const id = `calc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setRows((current) => [
+      ...(Array.isArray(current) ? current : DEFAULT_CALC_ROWS),
+      { id, label: "", credits: 3, grade: "A", oldGrade: "" },
+    ]);
+  }
+
+  function removeRow(id: string) {
+    setRows((current) =>
+      (Array.isArray(current) ? current : DEFAULT_CALC_ROWS).filter(
+        (row) => row.id !== id,
+      ),
+    );
+  }
+
+  function loadDemo() {
+    setPrevCgpa("");
+    setPrevCredits("");
+    setRows(DEFAULT_CALC_ROWS);
+    setLoadedFromGrades(false);
+  }
+
+  function useMyGrades() {
+    setPrevCgpa(myCgpa.toFixed(4));
+    setPrevCredits(String(myCredits));
+    setRows([]);
+    setLoadedFromGrades(true);
+  }
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Academic tools"
+        title="CGPA calculator"
+        description="Transparent, deterministic math. Add new courses or a retake and see the exact result immediately. Unofficial — verify the grade scale against the current IUB Green Book."
+        actions={
+          <>
+            <button type="button" onClick={loadDemo} className="btn btn-secondary">
+              <RotateCcw className="h-4 w-4" /> Load demo
+            </button>
+            <button
+              type="button"
+              onClick={useMyGrades}
+              className="btn btn-primary"
+            >
+              <GraduationCap className="h-4 w-4" /> Use my grades as previous
+            </button>
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        {/* Calculator inputs */}
+        <div className="space-y-5">
+          <section className="card animate-in p-5 sm:p-6">
+            <div className="flex items-center gap-2.5">
+              <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-soft text-brand">
+                <GraduationCap className="h-4.5 w-4.5" />
+              </span>
+              <div>
+                <h2 className="text-base font-semibold tracking-tight text-ink">
+                  Previous record
+                </h2>
+                <p className="text-xs text-muted">
+                  Leave blank if you are starting fresh.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-medium text-ink-2">
+                  Previous CGPA
+                </span>
+                <input
+                  className="input"
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  max="4"
+                  step="0.01"
+                  placeholder="e.g. 3.00"
+                  value={prevCgpa}
+                  onChange={(event) => {
+                    setPrevCgpa(event.target.value);
+                    setLoadedFromGrades(false);
+                  }}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-medium text-ink-2">
+                  Credits counted in previous CGPA
+                </span>
+                <input
+                  className="input"
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  step="1"
+                  placeholder="e.g. 30"
+                  value={prevCredits}
+                  onChange={(event) => {
+                    setPrevCredits(event.target.value);
+                    setLoadedFromGrades(false);
+                  }}
+                />
+              </label>
+            </div>
+
+            {loadedFromGrades && (
+              <p className="mt-3 rounded-xl border border-line bg-brand-soft px-3 py-2 text-xs leading-5 text-ink-2">
+                Loaded your saved grades as the previous record. Add new courses
+                below to test a what-if; your saved transcript is not changed.
+              </p>
+            )}
+          </section>
+
+          <section className="card animate-in p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold tracking-tight text-ink">
+                  New or current courses
+                </h2>
+                <p className="mt-0.5 text-xs text-muted">
+                  W and I are ignored. Use the retake field to replace an old
+                  grade.
+                </p>
+              </div>
+              <span className="badge badge-brand">
+                {safeRows.length} row{safeRows.length === 1 ? "" : "s"}
+              </span>
+            </div>
+
+            <div className="mt-4 hidden gap-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-muted sm:grid sm:grid-cols-[minmax(0,1.4fr)_84px_104px_124px_36px]">
+              <span>Course</span>
+              <span>Credits</span>
+              <span>Grade</span>
+              <span>Retake of</span>
+              <span className="sr-only">Remove</span>
+            </div>
+
+            <div className="mt-2 space-y-2.5">
+              {safeRows.length === 0 && (
+                <div className="card-soft grid place-items-center p-8 text-center text-sm text-muted">
+                  <div>
+                    <Calculator className="mx-auto mb-2 h-6 w-6 opacity-60" />
+                    No new courses yet. Add a course below.
+                  </div>
+                </div>
+              )}
+
+              {safeRows.map((row) => (
+                <div
+                  key={row.id}
+                  className="grid gap-2 rounded-xl border border-line bg-surface-2 p-3 sm:grid-cols-[minmax(0,1.4fr)_84px_104px_124px_36px] sm:items-center sm:bg-transparent sm:p-1"
+                >
+                  <input
+                    className="input"
+                    aria-label="Course name"
+                    placeholder="Course name (optional)"
+                    value={row.label ?? ""}
+                    onChange={(event) =>
+                      updateRow(row.id, { label: event.target.value })
+                    }
+                  />
+                  <input
+                    className="input"
+                    aria-label="Course credits"
+                    type="number"
+                    inputMode="decimal"
+                    min="0.5"
+                    max="12"
+                    step="0.5"
+                    value={Number.isFinite(row.credits) ? row.credits : ""}
+                    onChange={(event) =>
+                      updateRow(row.id, {
+                        credits: Number(event.target.value),
+                      })
+                    }
+                  />
+                  <select
+                    className="input"
+                    aria-label="Course grade"
+                    value={row.grade}
+                    onChange={(event) =>
+                      updateRow(row.id, {
+                        grade: event.target.value as GradeValue,
+                      })
+                    }
+                  >
+                    {GRADE_VALUES.map((grade) => (
+                      <option key={grade} value={grade}>
+                        {grade}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="input"
+                    aria-label="Retake of old grade"
+                    value={row.oldGrade ?? ""}
+                    onChange={(event) =>
+                      updateRow(row.id, {
+                        oldGrade: event.target.value as GradeValue | "",
+                      })
+                    }
+                  >
+                    <option value="">New course</option>
+                    {LETTER_GRADES.map((grade) => (
+                      <option key={grade} value={grade}>
+                        Was {grade}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => removeRow(row.id)}
+                    aria-label="Remove row"
+                    className="btn btn-ghost h-9 w-9 justify-self-end p-0 text-muted hover:text-danger"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={addRow}
+              disabled={!rowsReady}
+              className="btn btn-secondary mt-4 w-full border-dashed"
+            >
+              <Plus className="h-4 w-4" /> Add course
+            </button>
+          </section>
+        </div>
+
+        {/* Result */}
+        <div className="space-y-5 lg:sticky lg:top-6">
+          <section className="card animate-in overflow-hidden">
+            <div className="bg-[linear-gradient(135deg,#4f46e5,#7c3aed_55%,#a855f7)] p-6 text-white">
+              <div className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-white/85">
+                  <TrendingUp className="h-3 w-3" /> Estimated CGPA
+                </span>
+                <span className="text-[11px] font-medium text-white/70">
+                  {totalCredits} credits
+                </span>
+              </div>
+              <p className="mt-4 text-5xl font-semibold tracking-tight">
+                {result.toFixed(2)}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-white/75">
+                  Exact: {result.toFixed(4)}
+                </span>
+                {delta !== null && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                      delta >= 0
+                        ? "bg-emerald-300/20 text-emerald-100"
+                        : "bg-rose-300/20 text-rose-100"
+                    }`}
+                  >
+                    {delta >= 0 ? (
+                      <ArrowUpRight className="h-3 w-3" />
+                    ) : (
+                      <ArrowDownRight className="h-3 w-3" />
+                    )}
+                    {delta >= 0 ? "+" : ""}
+                    {delta.toFixed(2)} vs previous
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-3 p-5">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted">Previous CGPA</span>
+                <span className="font-semibold text-ink">
+                  {prevCreditsNum > 0 ? prevCgpaNum.toFixed(2) : "—"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted">Effective credits</span>
+                <span className="font-semibold text-ink">{totalCredits}</span>
+              </div>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted">Grade points counted</span>
+                <span className="font-semibold text-ink">
+                  {(result * totalCredits).toFixed(1)}
+                </span>
+              </div>
+              <p className="rounded-xl border border-line bg-surface-2 p-3 text-[11px] leading-5 text-muted">
+                A rounded previous CGPA can shift the result slightly. Full
+                course history is more exact. Retake math replaces the old
+                grade points only when the old attempt is already included in
+                the previous record.
+              </p>
+            </div>
+          </section>
+
+          <section className="card animate-in p-5">
+            <p className="eyebrow">My grades</p>
+            <div className="mt-2 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium text-muted">Saved transcript</p>
+                <p className="mt-0.5 text-2xl font-semibold tracking-tight text-ink">
+                  {myCgpa.toFixed(2)}
+                </p>
+              </div>
+              <span className="badge badge-success">
+                {myCredits} graded credits
+              </span>
+            </div>
+          </section>
+
+          <section className="card animate-in p-5">
+            <h2 className="text-sm font-semibold text-ink">Grade scale</h2>
+            <p className="mt-1 text-[11px] text-muted">
+              Verify against the current IUB Green Book.
+            </p>
+            <div className="mt-3 grid grid-cols-4 gap-1.5">
+              {Object.entries(GRADE_POINTS).map(([grade, point]) => (
+                <div
+                  key={grade}
+                  className="rounded-xl border border-line bg-surface-2 px-2 py-1.5 text-center"
+                >
+                  <p className="text-xs font-semibold text-ink">{grade}</p>
+                  <p className="text-[10px] text-muted">{point.toFixed(1)}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

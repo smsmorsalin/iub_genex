@@ -2,9 +2,143 @@
 
 **Your next step, made easier.**
 
-IUB Genex is a planned, unofficial student-support platform for IUB. It aims to help students organize courses, understand their academic progress, and find useful campus information. It is an independent student project and is not affiliated with or endorsed by Independent University, Bangladesh (IUB).
+IUB Genex is an unofficial, local-first student-support app for IUB. It helps students plan routines, understand their academic progress, track self-recorded attendance, and make sense of retakes and CGPA what-ifs. It is an independent student project and is not affiliated with or endorsed by Independent University, Bangladesh (IUB).
 
-> **Planning only:** this repository contains product and technical notes, not a working application. Nothing here implies IUB approval, official data access, or verified current academic policy. Confirm policies with current official IUB sources and ask IUB before integrating with university systems.
+> **Prototype status:** this repository contains a working local-first Next.js prototype alongside the product and technical notes. Everything runs in the browser with fictional demo data saved to `localStorage` — there is no backend, account system, or university integration yet. Nothing here implies IUB approval, official data access, or verified current academic policy. Confirm policies with current official IUB sources and ask IUB before integrating with university systems.
+
+## Quick start
+
+Requires Node.js 24+ and npm.
+
+```bash
+npm install
+npm run dev      # start the app at http://localhost:3000
+npm test         # deterministic rules tests (Vitest)
+npm run lint     # ESLint
+npm run build    # production build (all routes prerender statically)
+npm run start    # serve the production build
+```
+
+## What is implemented
+
+| Route | Feature |
+|---|---|
+| `/` | Dashboard: CGPA ring, stat cards, "next best steps" preview, transcript snapshot, quick actions |
+| `/cgpa` | CGPA calculator with previous record, dynamic course rows, retake mode, live result, grade scale |
+| `/grades` | Transcript grouped by degree requirement, add/delete attempts, retakes, W/I handling, reset to demo |
+| `/routine` | Course picker, earliest-start and days-off filters, clash-free routine options, weekly grid, TBA warnings, backup sections |
+| `/attendance` | Present/absent counters, 60% planning threshold, absences left, classes needed to recover, printable report |
+| `/advice` | Mandatory retakes, ranked improvement-retake gains, attendance alerts — each with its reason |
+| `/settings` | Light/dark/system theme, JSON export, clear local data, privacy rules |
+| `/faculty`, `/advisor`, `/ideas` | Clearly marked "planned feature" placeholders |
+| any unknown path | Custom 404 |
+
+Shared UI and behaviour:
+
+- Mobile-first layout with a desktop sidebar and a mobile navigation drawer.
+- Dark mode by default, plus light and system theme options, with a stored preference and no flash on first load.
+- Accessible focus states, semantic landmarks, and reduced-motion support.
+- **Created by S. M. S. Morsalin. Unofficial, not affiliated with IUB.** footer, with a local-first reminder in the sidebar.
+- All state is stored locally in the browser; changes save automatically.
+
+Not built yet: Supabase/auth, any server API, IRAS integration, official IUB data, faculty/advisor/ideas features, and AI. Those are intentionally deferred (see [Product direction](#product-direction) and [Suggested delivery phases](#suggested-delivery-phases)).
+
+## Rules used by the deterministic core
+
+All academic math lives in plain TypeScript modules under `src/lib/` and is covered by tests. No AI is involved.
+
+### CGPA (`src/lib/grades.ts`)
+
+Grade points: `A 4.0`, `A- 3.7`, `B+ 3.3`, `B 3.0`, `B- 2.7`, `C+ 2.3`, `C 2.0`, `C- 1.7`, `D+ 1.3`, `D 1.0`, `F 0`.
+
+- `W` and `I` carry no grade points and are ignored in CGPA.
+- Previous record contributes `previous CGPA × previous credits`.
+- A new course adds `grade point × credits` and its credits.
+- A retake (with an old grade) **replaces** the old grade points without adding credits again; this assumes the old attempt is already included in the previous record.
+- Exact CGPA is `total grade points ÷ total counted credits`; displayed to 2 decimals. Verify the grade scale against the current IUB Green Book.
+
+### Attendance (`src/lib/attendance.ts`)
+
+- Self-recorded present/absent counts per course against a planned class total.
+- A **60% threshold** is used as a planning note. "Allowed absences" = `planned total − ceil(planned total × 60%)`.
+- Shows absences used, how many classes can still be missed, and how many future classes must be attended to get back to 60%.
+- Clearly labelled **unofficial and self-recorded**; never a substitute for IRAS attendance.
+
+### Routine builder (`src/lib/routine.ts`, `src/lib/routine-data.ts`)
+
+- Day codes follow the observed IUB convention: `A` = Saturday, `S` = Sunday, `M` = Monday, `T` = Tuesday, `W` = Wednesday, `R` = Thursday.
+- Time slots are parsed as `DAYS: HH:MM-HH:MM` (or `HHMM-HHMM`). Two sections clash when they share a day and their time ranges overlap; back-to-back sections do not clash.
+- Sections with unknown/unparseable times (for example `TBA`) are **not** treated as clash-free: they are kept, flagged in the UI, and excluded from the grid.
+- Sections with zero seats and sections violating earliest-start/days-off preferences are skipped.
+- Results are limited (12 by default, 8 from the builder UI) and sorted deterministically. Backup sections are open alternatives for one course that do not clash with the rest of that routine.
+- The catalog is fictional demo data — not official IUB sections, times, seats, or faculty.
+
+### Advice (`src/lib/advice.ts`)
+
+- **Mandatory retake:** latest attempt is `F`.
+- **Improvement retake:** latest graded attempt below `A-`; ranked by the maximum possible gain formula `(4.00 − old grade point) × credits ÷ CGPA credits`, assuming an `A`.
+- **Attendance alert:** self-recorded attendance below 60%.
+- Every suggestion states its reason and reminds the student to confirm with an advisor. Policy notes are planning notes from `iub_genex-guide.md`, not official IUB rules.
+
+## Data and privacy in this prototype
+
+- `localStorage` keys: `iubgenex-grades-v1` (transcript records), `iubgenex-attendance-v1` (attendance records), `iubgenex-calc-v1` (calculator rows), `iubgenex-theme` (theme choice).
+- Settings can export all local data as a JSON download and clear the non-theme keys to restore the fictional demo records.
+- Demo courses, grades, attendance, and routine sections are entirely fictional. No real student data, NID, family details, addresses, income, tokens, or credentials belong in this repository.
+- No account, no analytics, no cookies, no network requests carrying student data, and no IRAS access or scraping. See [Protect student data by default](#protect-student-data-by-default).
+
+## Tech stack
+
+What the current prototype actually uses:
+
+| Layer | Choice | Notes |
+|---|---|---|
+| Framework | Next.js 16 (App Router) + React 19 + TypeScript (strict) | All routes are statically prerendered; `cacheComponents` and `partialPrefetching` are enabled |
+| Styling | Tailwind CSS 4 via `@tailwindcss/turbopack` | CSS variable theme tokens, `.card`/`.btn`/`.input`/`.badge` component classes, custom `dark` variant |
+| Icons | `lucide-react` | No icon fonts or images |
+| Charts | Inline SVG and CSS | CGPA ring, progress bars, weekly grid |
+| Storage | Browser `localStorage` | Hydration-safe stored state hook in `src/lib/storage.ts` |
+| Rules engine | Plain TypeScript + Vitest | Deterministic and framework-independent |
+| Fonts | `next/font` Geist Sans / Geist Mono | Self-hosted via Next.js |
+
+Planned for later phases (not installed or wired yet): Supabase (PostgreSQL, Auth, RLS, Edge Functions), Zod validation at server boundaries, Vercel Hobby deployment on a free `*.vercel.app` subdomain, GitHub Actions CI.
+
+### Project structure
+
+```
+src/
+  app/
+    layout.tsx            root layout: metadata, fonts, no-flash theme script, app shell
+    globals.css           Tailwind 4 theme tokens and shared component classes
+    page.tsx              dashboard
+    cgpa/                 CGPA calculator (layout metadata + client page)
+    grades/               transcript records
+    routine/              routine builder
+    attendance/           attendance tracker
+    advice/               deterministic advice
+    settings/             theme + local data controls
+    faculty/ advisor/ ideas/   coming-soon placeholders
+    not-found.tsx         404
+  components/             app shell, theme, headers, weekly grid, progress ring, badges
+  lib/
+    grades.ts             grade points, CGPA math, transcript helpers (+ grades.test.ts)
+    attendance.ts         attendance math (+ attendance.test.ts)
+    routine.ts            time parsing, clash detection, generation, backups (+ routine.test.ts)
+    advice.ts             deterministic advice rules
+    routine-data.ts       fictional demo catalog
+    sample-data.ts        fictional demo grades and attendance
+    storage.ts            localStorage helpers and useStoredState hook
+    cn.ts                 className helper
+```
+
+## Testing and verification
+
+- `npm test` runs **24 Vitest tests** across 3 files:
+  - CGPA: the guide's three worked examples (`A+B = 3.50`; retake `C→A` with 3.00/30 cr = 3.20; new `A` = 3.09), W/I ignoring, empty input, demo transcript totals, latest-attempt selection, advice.
+  - Attendance: 40% absence allowance, percentages, can-still-miss, recovery count, status thresholds.
+  - Routine: time parsing, overlap/back-to-back/different-day clashes, unknown-time handling, sold-out sections, earliest-start and days-off filters, backup alternatives.
+- `npm run lint` and `npm run build` are expected to pass with no errors or warnings.
+- Manual browser checks cover every route in light and dark themes at mobile and desktop widths, including drawer navigation, theme persistence, CGPA retake math, routine option switching, attendance counters, grade add/reset, and the 404 page.
 
 ## Product direction
 
@@ -36,7 +170,7 @@ Use a **modular monolith** for the first release rather than microservices. Keep
 
 ### Chosen stack for the first build
 
-Use one **Next.js + TypeScript** application (App Router) with **Tailwind CSS**, **Supabase** (PostgreSQL, Auth, Row-Level Security, Edge Functions), and free managed hosting. This keeps the modular monolith simple, matches the guide's starting point, and leaves room to scale or move later because the database is standard PostgreSQL.
+Use one **Next.js + TypeScript** application (App Router) with **Tailwind CSS**, **Supabase** (PostgreSQL, Auth, Row-Level Security, Edge Functions), and free managed hosting. This keeps the modular monolith simple, matches the guide's starting point, and leaves room to scale or move later because the database is standard PostgreSQL. The current prototype implements the client-side core only; Supabase, Zod, and hosting are added when accounts and real persistence become necessary (phase 4).
 
 | Layer | Choice | Why it fits | Free to start |
 |---|---|---|---|
@@ -91,8 +225,8 @@ Use one **Next.js + TypeScript** application (App Router) with **Tailwind CSS**,
 ## Suggested delivery phases
 
 1. **Validate the problem:** talk with students, verify policies from official sources, identify data that can be used lawfully, and document privacy and moderation requirements.
-2. **Build a local-first prototype:** use fictional or user-entered data for the CGPA calculator, course list, and routine builder. No account or university integration is needed for this phase.
-3. **Test core correctness and usability:** add focused tests, accessibility checks, mobile testing, and clear handling of incomplete data.
+2. **Build a local-first prototype:** use fictional or user-entered data for the CGPA calculator, course list, and routine builder. No account or university integration is needed for this phase. — **done** (dashboard, CGPA, grades, routine builder, attendance, advice, settings).
+3. **Test core correctness and usability:** add focused tests, accessibility checks, mobile testing, and clear handling of incomplete data. — **in progress** (24 rules tests, lint/build clean, manual browser checks; deeper accessibility and device testing still to do).
 4. **Add accounts and persistence only when needed:** define data ownership, authorization policies, deletion/export, backups, and two-account isolation tests before storing real student data.
 5. **Add verified information and community tools:** use sourced content, moderation operations, reporting, and abuse controls.
 6. **Consider integrations and AI last:** require explicit permission for university integrations, and prove that deterministic fallbacks work before enabling AI.
