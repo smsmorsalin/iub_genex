@@ -69,7 +69,7 @@ Source / date (when factual):
 These are not settled architecture choices; resolve them only when the related phase is approaching:
 
 - **Identity provider:** determine whether an approved option exists. Do not equate email-domain filtering with official IUB authentication.
-- **Persistence and provider:** compare privacy, region, operational effort, backup/restore, availability, and cost before saving personal data.
+- **Persistence and provider:** starting choice is Supabase Free with Next.js on Vercel Hobby (see [README.md](./README.md)). Revisit before storing real student data, and recheck privacy, region, backup/restore, availability, free-tier terms, and cost.
 - **Official data access:** ask IUB for written authorization and a supported interface before any integration work.
 - **Academic policy source:** verify each policy against a current official source before using it in student-facing recommendations.
 - **Community launch:** define moderation staffing, rules, reporting, correction, and appeal processes before enabling public posts or reviews.

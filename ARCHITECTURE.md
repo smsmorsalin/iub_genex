@@ -45,7 +45,7 @@ Web application / API
             |-- PDFs, notifications, or optional AI summaries
 ```
 
-The existing guide suggests Next.js with TypeScript, PostgreSQL (for example, through Supabase), and managed hosting. These are candidate technologies, not fixed decisions. Before choosing providers, compare current costs, region and data handling, authentication options, backup and restore support, availability, and terms.
+The first-build stack is chosen in [README.md](./README.md): Next.js with TypeScript, Tailwind CSS, Supabase, and free managed hosting. These are starting decisions, revisited if free-tier limits, terms, costs, or privacy needs change. Before launch, compare current costs, region and data handling, backup and restore support, and availability. Core academic rules stay framework-independent so a provider change is not a rewrite.
 
 ## Main design boundaries
 

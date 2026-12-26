@@ -34,7 +34,29 @@ Treat these as candidates, not commitments. Prioritize using student feedback, p
 
 Use a **modular monolith** for the first release rather than microservices. Keep clear internal boundaries for identity, student-owned planning data, public campus data, community content, and optional AI jobs. This keeps deployment and operations manageable while allowing high-traffic or independently operated components to be separated later if real measurements justify it.
 
-The current guide's proposed starting point is **Next.js + TypeScript**, a managed **PostgreSQL** service (for example, Supabase), and a managed web host. Treat those as a practical starting recommendation, not a requirement; compare current pricing, data location, backup, access-control, and service terms before choosing providers.
+### Chosen stack for the first build
+
+Use one **Next.js + TypeScript** application (App Router) with **Tailwind CSS**, **Supabase** (PostgreSQL, Auth, Row-Level Security, Edge Functions), and free managed hosting. This keeps the modular monolith simple, matches the guide's starting point, and leaves room to scale or move later because the database is standard PostgreSQL.
+
+| Layer | Choice | Why it fits | Free to start |
+|---|---|---|---|
+| Web app + API | Next.js (App Router) + TypeScript (strict) | One codebase for pages, server components, and route handlers; stateless and fast; scales automatically on serverless hosting | Free on Vercel Hobby; check terms |
+| UI | Tailwind CSS; accessible copy-in components | Mobile-first, small bundle, consistent light/dark themes | Free |
+| Auth + database | Supabase (managed PostgreSQL + Auth + RLS) | Official-ish Postgres, built-in auth and row-level security, no server to run; relational data fits course, enrollment, and analytics tables | Supabase Free; check limits |
+| Validation | Zod at every server boundary | Reject bad input before it reaches the database or rules engine | Free |
+| Academic rules | Plain TypeScript modules (CGPA, clash detection, advice) + Vitest | Deterministic, testable without a server, framework-independent | Free |
+| Slow/optional work (later) | Supabase Edge Functions, `pg_cron`, or Vercel Cron; optional AI adapter | Keeps slow jobs off web requests and keeps AI optional | Check free limits |
+| Hosting | Vercel Hobby by default; Cloudflare Workers/Pages as alternative if Vercel terms or limits do not fit | Global CDN and automatic scaling without managing servers | Free tiers; verify current terms |
+| Source + CI | GitHub + GitHub Actions | Version control, previews, tests, and issue tracking | Free |
+
+**Why not other options:** a separate SPA + backend service doubles moving parts; Firebase/MongoDB fit relational academic data worse and make reporting queries harder; microservices and Kubernetes are overkill for a small student team. Revisit these only if real measurements justify them.
+
+### Free domain and free-tier reality
+
+- **No reliable provider gives a permanent free custom `.com`/`.org`.** Start with the free host subdomain (for example `iubgenex.vercel.app` or `iubgenex.pages.dev`). A free niche subdomain such as `iubgenex.is-a.dev` or `js.org` may be possible through a GitHub pull request; check availability and rules. Buy a custom domain later (roughly $10–15/year) once students use the app.
+- Free tiers change and may **pause inactive projects** (Supabase), limit database size, bandwidth, function duration, or **commercial use** (Vercel Hobby is for personal/non-commercial projects). Check current limits and terms before launch; this student project fits non-commercial use, but revisit if ads, donations, or a company entity appear.
+- Keep **backups/exports** and avoid depending on provider-only features. Keeping rules in plain TypeScript and using standard PostgreSQL means changing hosts later is a deployment change, not a rewrite.
+- Add paid capacity only when measured latency, errors, or database saturation show a bottleneck.
 
 ### Handle concurrent users reliably
 
