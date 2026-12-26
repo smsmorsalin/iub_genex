@@ -85,9 +85,10 @@ Use stable internal identifiers. Do not treat a student number or email address 
 ### Publishing a community post (later phase)
 
 1. An authenticated student submits content subject to size and input validation.
-2. Abuse controls and moderation rules determine whether it is held for review or eligible for publication.
-3. A moderator action is access-controlled and recorded.
-4. Reports, corrections, and appeals enter a visible moderation workflow; unreviewed content is not presented as verified fact.
+2. Bad words are forbidden. A moderation bot automatically cleans up (masks or removes) bad words before content is saved or shown; nothing containing bad words is published as-is.
+3. Abuse controls and moderation rules determine whether it is held for review or eligible for publication. Repeated attempts to post bad words go to the moderator queue.
+4. A moderator action is access-controlled and recorded.
+5. Reports, corrections, and appeals enter a visible moderation workflow; unreviewed content is not presented as verified fact.
 
 ### External information
 

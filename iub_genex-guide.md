@@ -16,6 +16,7 @@
 6. Every AI feature must work, in a simpler form, when AI is unavailable.
 7. Do not invent IUB rules, endpoints or faculty information. Say "unknown".
 8. Keep API keys on the server.
+9. Bad words are forbidden in every user-written field (including Ideas, comments, advice notes and reviews). A moderation bot automatically cleans up (masks or removes) bad words before content is saved or shown.
 
 ## Part B. Features
 
@@ -64,6 +65,8 @@ Scholarship: do not hard-code rules. An admin enters them from an official IUB s
 
 Always show the reason for each suggestion and "confirm with your advisor".
 
+Bad words are forbidden in any student-written Advice text (notes, questions or other free text). The moderation bot automatically cleans them up before saving or showing them.
+
 ### CGPA calculator
 Grade points: A 4.0, A- 3.7, B+ 3.3, B 3.0, B- 2.7, C+ 2.3, C 2.0, C- 1.7, D+ 1.3, D 1.0, F 0. Verify against the current IUB Green Book.
 
@@ -99,6 +102,7 @@ function cgpa(rows, prev = { cgpa: 0, credits: 0 }) {
 - Structured ratings: clarity, fairness, workload, grading ease, helpfulness.
 - Show tags such as "easy-going" or "explains well" only after at least 5 reviews, with the review count.
 - Block insults, personal matters and unproven accusations. Add report button, moderator queue and a way for faculty to reply or request correction.
+- Bad words are forbidden and are automatically cleaned up by the moderation bot.
 - "Has taken this course" is self-declared unless verified by import.
 
 ### Advisor
@@ -117,6 +121,9 @@ Do **not** scrape Facebook groups: its terms restrict automated collection, and 
 
 ### Ideas board
 Post, one vote per student, comments, sort by votes (also "new"), statuses: open, possible, planned, done, not possible. Moderated.
+- **Bad words are forbidden** in idea titles, posts, comments and any other user-written text.
+- A moderation bot automatically cleans up these words (masks or removes them) before content is saved or shown.
+- Repeated attempts to post bad words are flagged for the moderator queue; comment or post editing follows the same rule.
 
 ### IUBNest features to match
 Only these could be confirmed from its public description: class routine, events, calendar sync, faculty connect. Log in and list any others yourself. Build your own design; do not copy its code or assets.
@@ -138,7 +145,7 @@ Browser -> Next.js pages -> rules engine (grades, routine, advice)
 | Explain advice | Fixed sentence templates |
 | Chat to filters | Filter buttons |
 | Review summary | Average ratings and top tags |
-| Moderation | Word filter, reports, human moderator |
+| Moderation | Automatic bad-word cleanup bot, word filter, reports, human moderator |
 
 Use a timeout, check that the reply is valid, try the second provider, then the backup. Cache summaries. Limit requests per user. Send no name, ID or grades.
 

@@ -29,6 +29,8 @@ npm run start    # serve the production build
 | `/routine` | Course picker, earliest-start and days-off filters, clash-free routine options, weekly grid, TBA warnings, backup sections |
 | `/attendance` | Present/absent counters, 60% planning threshold, absences left, classes needed to recover, printable report |
 | `/advice` | Mandatory retakes, ranked improvement-retake gains, attendance alerts — each with its reason |
+| `/feedback` | Feedback form (name, role, page, category, 1–5 star rating, message) with validation and a local list of submitted notes |
+| `/portal` | Owner portal: feedback inbox with search/filter, status workflow, delete, workspace stats, JSON export, restore demo, clear local data |
 | `/settings` | Light/dark/system theme, JSON export, clear local data, privacy rules |
 | `/faculty`, `/advisor`, `/ideas` | Clearly marked "planned feature" placeholders |
 | any unknown path | Custom 404 |
@@ -38,10 +40,12 @@ Shared UI and behaviour:
 - Mobile-first layout with a desktop sidebar and a mobile navigation drawer.
 - Dark mode by default, plus light and system theme options, with a stored preference and no flash on first load.
 - Accessible focus states, semantic landmarks, and reduced-motion support.
-- **Created by S. M. S. Morsalin. Unofficial, not affiliated with IUB.** footer, with a local-first reminder in the sidebar.
+- **Created by S. M. S. Morsalin. Unofficial, not affiliated with IUB.** footer, with a local-first reminder in the sidebar. Clicking the creator name links to [github.com/smsmorsalin](https://github.com/smsmorsalin).
 - All state is stored locally in the browser; changes save automatically.
 
-Not built yet: Supabase/auth, any server API, IRAS integration, official IUB data, faculty/advisor/ideas features, and AI. Those are intentionally deferred (see [Product direction](#product-direction) and [Suggested delivery phases](#suggested-delivery-phases)).
+The `/portal` owner portal is a local prototype: there is no owner login yet, so it is **not private** on a shared device. Owner authentication, cross-device feedback sync, moderation, rate limits, and the rest of the system-hardening work are tracked in [iub_genex-future.md](./iub_genex-future.md#feedback-owner-portal-and-system-hardening-not-built-yet).
+
+Not built yet: Supabase/auth, any server API, IRAS integration, official IUB data, faculty/advisor/ideas features, the bad-word cleanup moderation bot, rate limiting, and AI. Those are intentionally deferred (see [Product direction](#product-direction) and [Suggested delivery phases](#suggested-delivery-phases)).
 
 ## Rules used by the deterministic core
 
@@ -79,11 +83,13 @@ Grade points: `A 4.0`, `A- 3.7`, `B+ 3.3`, `B 3.0`, `B- 2.7`, `C+ 2.3`, `C 2.0`,
 - **Improvement retake:** latest graded attempt below `A-`; ranked by the maximum possible gain formula `(4.00 − old grade point) × credits ÷ CGPA credits`, assuming an `A`.
 - **Attendance alert:** self-recorded attendance below 60%.
 - Every suggestion states its reason and reminds the student to confirm with an advisor. Policy notes are planning notes from `iub_genex-guide.md`, not official IUB rules.
+- Bad words are forbidden in any student-written Advice text (notes, questions, or other free text). A moderation bot automatically cleans them up before saving or showing them.
 
 ## Data and privacy in this prototype
 
-- `localStorage` keys: `iubgenex-grades-v1` (transcript records), `iubgenex-attendance-v1` (attendance records), `iubgenex-calc-v1` (calculator rows), `iubgenex-theme` (theme choice).
-- Settings can export all local data as a JSON download and clear the non-theme keys to restore the fictional demo records.
+- `localStorage` keys: `iubgenex-grades-v1` (transcript records), `iubgenex-attendance-v1` (attendance records), `iubgenex-calc-v1` (calculator rows), `iubgenex-feedback-v1` (submitted feedback), `iubgenex-theme` (theme choice).
+- Settings and the owner portal can export all local data as a JSON download; Settings and the portal can clear the non-theme keys to restore the fictional demo records.
+- Feedback submitted in this prototype stays in this browser only; nothing is sent to the owner yet. Do not include passwords, tokens, or private student data in feedback.
 - Demo courses, grades, attendance, and routine sections are entirely fictional. No real student data, NID, family details, addresses, income, tokens, or credentials belong in this repository.
 - No account, no analytics, no cookies, no network requests carrying student data, and no IRAS access or scraping. See [Protect student data by default](#protect-student-data-by-default).
 
@@ -116,6 +122,8 @@ src/
     routine/              routine builder
     attendance/           attendance tracker
     advice/               deterministic advice
+    feedback/             feedback form + local feedback list
+    portal/               owner portal (local prototype, no login yet)
     settings/             theme + local data controls
     faculty/ advisor/ ideas/   coming-soon placeholders
     not-found.tsx         404
@@ -125,20 +133,27 @@ src/
     attendance.ts         attendance math (+ attendance.test.ts)
     routine.ts            time parsing, clash detection, generation, backups (+ routine.test.ts)
     advice.ts             deterministic advice rules
+    feedback.ts           feedback validation, filtering, stats, status updates (+ feedback.test.ts)
     routine-data.ts       fictional demo catalog
     sample-data.ts        fictional demo grades and attendance
     storage.ts            localStorage helpers and useStoredState hook
+    site.ts               app name and owner GitHub profile URL
     cn.ts                 className helper
 ```
 
 ## Testing and verification
 
-- `npm test` runs **24 Vitest tests** across 3 files:
+- `npm test` runs **37 Vitest tests** across 4 files:
   - CGPA: the guide's three worked examples (`A+B = 3.50`; retake `C→A` with 3.00/30 cr = 3.20; new `A` = 3.09), W/I ignoring, empty input, demo transcript totals, latest-attempt selection, advice.
   - Attendance: 40% absence allowance, percentages, can-still-miss, recovery count, status thresholds.
   - Routine: time parsing, overlap/back-to-back/different-day clashes, unknown-time handling, sold-out sections, earliest-start and days-off filters, backup alternatives.
+  - Feedback: submission validation and limits, filtering/sorting/search, rating and status stats, status updates, deletion.
 - `npm run lint` and `npm run build` are expected to pass with no errors or warnings.
-- Manual browser checks cover every route in light and dark themes at mobile and desktop widths, including drawer navigation, theme persistence, CGPA retake math, routine option switching, attendance counters, grade add/reset, and the 404 page.
+- Manual browser checks cover every route in light and dark themes at mobile and desktop widths, including drawer navigation, theme persistence, CGPA retake math, routine option switching, attendance counters, grade add/reset, feedback submission and portal management, and the 404 page.
+
+## Planned system design and hardening
+
+Rate limiting, abuse prevention, owner authentication, feedback sync, monitoring, backups, queues, and other operational safeguards are intentionally **not implemented yet**. They are recorded as a checklist in [iub_genex-future.md](./iub_genex-future.md#feedback-owner-portal-and-system-hardening-not-built-yet).
 
 ## Product direction
 
@@ -221,6 +236,7 @@ Use one **Next.js + TypeScript** application (App Router) with **Tailwind CSS**,
 - Make AI optional. Validate its output, send only the minimum non-sensitive context, apply timeouts and rate limits, and provide a useful non-AI fallback.
 - Label self-reported attendance and other unverified information clearly. Explain assumptions and show the reason behind recommendations; direct students to confirm academic decisions with an advisor.
 - Moderate community content with reporting, review queues, transparent rules, and a process for corrections or appeals.
+- **Bad words are forbidden** in all user-written content (Ideas posts, comments, advice notes, and faculty reviews). A moderation bot automatically cleans them up (masks or removes them) before content is saved or shown; repeated abuse goes to a human moderator. The bot is planned with the community features (Ideas, Faculty, Advice notes) and is not built in this local-first prototype.
 
 ## Suggested delivery phases
 

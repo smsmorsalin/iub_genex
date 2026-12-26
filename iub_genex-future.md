@@ -10,7 +10,39 @@ By S. M. S. Morsalin. Build these only after the core works and students use it.
 - Deadline reminders by push notification
 - Bangla and English switch
 
+## Feedback, owner portal, and system hardening (not built yet)
+The local prototype has a feedback form and a local-only owner portal. Before real users submit feedback on a deployed site, add the backend and operational safeguards below. Do not build these now — record them so they are not forgotten.
+
+### Feedback backend and owner portal
+- Store feedback in Supabase (PostgreSQL) instead of `localStorage`, with schema validation (Zod) at every server boundary and a migration path for locally saved feedback.
+- Owner authentication and authorization: owner-only login (Supabase Auth + RLS/policies), separate from student accounts; never rely on a hidden URL or client-side checks. Enforce every read/write on the server.
+- Owner portal features: inbox with search/filter/pagination, status workflow (new → reviewed → planned → done → archived), replies/notes, export CSV/JSON, and deletion with audit trail.
+- Spam and abuse controls on the feedback form: honeypot/turnstile, minimum submit time, server-side validation, duplicate detection, and automatic bad-word cleanup via the moderation bot before saving or showing content.
+- Privacy: feedback must be deletable by request; never ask for IRAS credentials, NID, tokens, or private student data in feedback. Publish a clear retention policy.
+
+### Rate limiting and abuse prevention
+- Per-IP and per-account rate limits on every write endpoint (feedback submission first), with stricter limits for anonymous traffic and burst limits for polling/read endpoints.
+- Return `429 Too Many Requests` with `Retry-After`; show a clear friendly message in the UI.
+- Use a shared store (for example Upstash Redis or Postgres-backed token buckets) because serverless instances do not share memory; do not use in-memory counters in production.
+- Request guards at the edge/server boundary: body size limits, content-type checks, timeouts, maximum string lengths, and CORS/CSRF protection.
+- Bot mitigation: CAPTCHA/Turnstile on public forms when abuse appears, blocked disposable email domains if needed, and progressive challenges for suspicious traffic.
+- Spend and usage budgets per feature (Supabase queries, function invocations, AI calls later) with alerts so free-tier limits are not silently exhausted.
+- Log rate-limit hits and abuse signals without logging personal feedback content.
+
+### Reliability, scaling, and operations
+- Backups and tested restore drills for Supabase; periodic data export so the app is not locked to one provider.
+- Health checks and uptime/error monitoring (for example Sentry or a simple `/api/health`); alert on error spikes, latency, and quota use.
+- Slow/retryable work (notifications, exports, moderation jobs, emails) goes to a bounded background queue with retries, idempotency keys, and dead-letter handling — never block a web request.
+- Caching for public, non-sensitive reference data (course catalog, campus info) with explicit freshness and invalidation; never cache private student data or feedback.
+- Pagination and indexes for feedback and course queries; connection pooling/limits for serverless Postgres.
+- Server-side timeouts, circuit breakers for external calls, and graceful degradation when Supabase or another dependency is down (useful core still works, friendly error states).
+- Load-test expected peaks (registration, results day) in staging before launch; scale only when metrics show a bottleneck.
+- Secrets management: keys only in hosting environment variables, never in the repo, browser bundle, logs, or AI prompts.
+- Contributor and security hygiene: dependency updates, secret scanning, basic CI checks (lint, typecheck, tests, build), preview deployments per PR, and an incident/rollback procedure.
+- Keep an eye on hosting terms: Vercel Hobby is non-commercial; revisit if the project adds ads, donations, or a company entity.
+
 ## Community
+- Bad words are forbidden in all community text (ideas, comments, notes, posts). A moderation bot automatically cleans them up before publishing, with repeated abuse sent to a moderator.
 - Study group and project partner finder (opt-in)
 - Course resource shelf: own notes and links, no copyrighted books or leaked questions
 - Club and event board

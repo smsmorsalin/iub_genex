@@ -22,6 +22,7 @@ If documents disagree, do not silently choose the more specific or newer-looking
 6. **Fail visibly and safely.** Do not turn timeouts, parse errors, authorization failures, or missing data into success-shaped results.
 7. **Minimize dependencies and sensitive data.** Add a provider, package, or stored field only when a clear need, risk assessment, and maintenance owner exist.
 8. **Do not imply endorsement.** Keep the unofficial-project notice visible and do not use IUB marks or official-sounding claims without permission.
+9. **Forbid bad words in user-written content.** Ideas, comments, advice notes and reviews must not contain bad words; a moderation bot automatically cleans them up, and human moderation handles repeated abuse.
 
 ## Definition of ready
 
@@ -72,7 +73,7 @@ These are not settled architecture choices; resolve them only when the related p
 - **Persistence and provider:** starting choice is Supabase Free with Next.js on Vercel Hobby (see [README.md](./README.md)). Revisit before storing real student data, and recheck privacy, region, backup/restore, availability, free-tier terms, and cost.
 - **Official data access:** ask IUB for written authorization and a supported interface before any integration work.
 - **Academic policy source:** verify each policy against a current official source before using it in student-facing recommendations.
-- **Community launch:** define moderation staffing, rules, reporting, correction, and appeal processes before enabling public posts or reviews.
+- **Community launch:** define moderation staffing, rules (including the rule that bad words are forbidden and automatically cleaned up by the moderation bot), reporting, correction, and appeal processes before enabling public posts or reviews.
 - **Capacity targets:** establish expected peak usage and response-time targets from discovery and pilot measurements; do not choose infrastructure based on guessed user counts.
 
 ## Risk and launch gates
@@ -83,7 +84,7 @@ These are not settled architecture choices; resolve them only when the related p
 | Exposure of one student's data to another | Server-side authorization; test with separate accounts and negative cases |
 | Unauthorized or brittle university integration | Written permission and supported interface; otherwise use manual entry or user-controlled files |
 | Sensitive data retained longer than needed | Data inventory, retention period, export/delete path, and access controls defined |
-| Community abuse or reputational harm | Moderation capacity, reporting, transparent rules, and correction/appeal workflow in place |
+| Community abuse or reputational harm | Moderation capacity, reporting, transparent rules, automatic bad-word cleanup bot, and correction/appeal workflow in place |
 | Service overload during peak periods | Staging load test, monitored limits, tested backup/restore, and clear degraded-service behavior |
 | AI makes up policy or fails unpredictably | AI remains optional; validate output, cite approved sources, and test a useful non-AI fallback |
 

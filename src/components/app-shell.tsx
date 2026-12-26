@@ -11,7 +11,9 @@ import {
   LayoutDashboard,
   Lightbulb,
   Menu,
+  MessageSquarePlus,
   Settings,
+  Shield,
   ShieldCheck,
   Sparkles,
   UserRound,
@@ -20,6 +22,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { OWNER_GITHUB_URL } from "@/lib/site";
 import { ThemeCycleButton, ThemeProvider } from "@/components/theme";
 
 type NavItem = {
@@ -39,7 +42,13 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/faculty", label: "Faculty", icon: Users, soon: true },
   { href: "/advisor", label: "Advisor", icon: UserRound, soon: true },
   { href: "/ideas", label: "Ideas", icon: Lightbulb, soon: true },
+  { href: "/feedback", label: "Feedback", icon: MessageSquarePlus },
 ];
+
+function isPathActive(pathname: string, href: string) {
+  if (href === "/") return pathname === "/";
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
 function Brand() {
   return (
@@ -67,15 +76,10 @@ function SidebarNav({
 }) {
   const pathname = usePathname();
 
-  function isActive(href: string) {
-    if (href === "/") return pathname === "/";
-    return pathname === href || pathname.startsWith(`${href}/`);
-  }
-
   return (
     <nav className="flex flex-col gap-1" aria-label="Main navigation">
       {NAV_ITEMS.map(({ href, label, icon: Icon, soon }) => {
-        const active = isActive(href);
+        const active = isPathActive(pathname, href);
         return (
           <Link
             key={href}
@@ -112,10 +116,16 @@ function SidebarFooter() {
           </p>
         </div>
       </div>
-      <div className="flex items-center justify-between px-1">
-        <span className="text-[11px] font-medium text-muted">
+      <div className="flex items-center justify-between gap-2 px-1">
+        <a
+          href={OWNER_GITHUB_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Open S. M. S. Morsalin's GitHub profile"
+          className="focus-ring rounded-md text-[11px] font-medium text-muted underline-offset-2 transition hover:text-brand hover:underline"
+        >
           Created by S. M. S. Morsalin
-        </span>
+        </a>
         <ThemeCycleButton />
       </div>
     </div>
@@ -146,17 +156,39 @@ function Sidebar({
           <SidebarNav onNavigate={onNavigate} />
         </div>
 
-        <Link
-          href="/settings"
-          onClick={onNavigate}
-          className={cn(
-            "nav-link focus-ring",
-            pathname === "/settings" && "nav-link-active",
-          )}
-        >
-          <Settings className="h-[18px] w-[18px]" strokeWidth={1.9} />
-          Settings
-        </Link>
+        <div>
+          <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+            Manage
+          </p>
+          <nav className="flex flex-col gap-1" aria-label="Management">
+            <Link
+              href="/portal"
+              onClick={onNavigate}
+              aria-current={
+                isPathActive(pathname, "/portal") ? "page" : undefined
+              }
+              className={cn(
+                "nav-link focus-ring",
+                isPathActive(pathname, "/portal") && "nav-link-active",
+              )}
+            >
+              <Shield className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} />
+              <span className="flex-1">Owner portal</span>
+            </Link>
+            <Link
+              href="/settings"
+              onClick={onNavigate}
+              aria-current={pathname === "/settings" ? "page" : undefined}
+              className={cn(
+                "nav-link focus-ring",
+                pathname === "/settings" && "nav-link-active",
+              )}
+            >
+              <Settings className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} />
+              <span className="flex-1">Settings</span>
+            </Link>
+          </nav>
+        </div>
       </div>
 
       <SidebarFooter />
@@ -225,8 +257,17 @@ export function AppShell({ children }: { children: ReactNode }) {
             {children}
             <footer className="no-print mt-14 flex flex-col gap-2 border-t border-line pt-6 text-[11px] leading-5 text-muted sm:flex-row sm:items-center sm:justify-between">
               <p>
-                Created by S. M. S. Morsalin. Unofficial, not affiliated with
-                IUB.
+                Created by{" "}
+                <a
+                  href={OWNER_GITHUB_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Open S. M. S. Morsalin's GitHub profile"
+                  className="focus-ring rounded font-medium text-ink-2 underline-offset-2 transition hover:text-brand hover:underline"
+                >
+                  S. M. S. Morsalin
+                </a>
+                . Unofficial, not affiliated with IUB.
               </p>
               <p>Sample data only · Stored on this device</p>
             </footer>

@@ -6,6 +6,7 @@ export const STORAGE_KEYS = {
   grades: "iubgenex-grades-v1",
   attendance: "iubgenex-attendance-v1",
   calc: "iubgenex-calc-v1",
+  feedback: "iubgenex-feedback-v1",
   theme: "iubgenex-theme",
 } as const;
 

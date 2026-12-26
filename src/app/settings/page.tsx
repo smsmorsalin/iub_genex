@@ -11,6 +11,8 @@ import {
 import { DEFAULT_ATTENDANCE, DEFAULT_COURSES } from "@/lib/sample-data";
 import type { AttendanceRecord } from "@/lib/attendance";
 import type { CourseRecord } from "@/lib/grades";
+import type { FeedbackEntry } from "@/lib/feedback";
+import { OWNER_GITHUB_URL } from "@/lib/site";
 
 const PRIVACY_POINTS = [
   "Never ask for or store IRAS passwords, cookies, or tokens.",
@@ -35,6 +37,7 @@ export default function SettingsPage() {
         DEFAULT_ATTENDANCE,
       ),
       cgpaCalculator: readStorage(STORAGE_KEYS.calc, []),
+      feedback: readStorage<FeedbackEntry[]>(STORAGE_KEYS.feedback, []),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: "application/json",
@@ -83,8 +86,9 @@ export default function SettingsPage() {
             Your data stays on this device
           </h2>
           <p className="mt-1 text-xs leading-5 text-muted">
-            Grades, attendance, and calculator rows are stored only in this
-            browser&apos;s local storage. There is no account or server sync yet.
+            Grades, attendance, calculator rows, and feedback are stored only
+            in this browser&apos;s local storage. There is no account or server
+            sync yet.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" onClick={exportData} className="btn btn-secondary">
@@ -95,7 +99,7 @@ export default function SettingsPage() {
               onClick={() => {
                 if (
                   window.confirm(
-                    "Clear saved grades, attendance, and calculator data on this device? This resets to demo data.",
+                    "Clear saved grades, attendance, calculator, and feedback data on this device? This resets to demo data.",
                   )
                 ) {
                   resetData();
@@ -144,11 +148,28 @@ export default function SettingsPage() {
             IUB Genex · local-first prototype
           </h2>
           <p className="mt-2 max-w-3xl text-xs leading-5 text-muted">
-            Created by S. M. S. Morsalin. Unofficial student project, not
-            affiliated with or endorsed by Independent University, Bangladesh.
-            This prototype uses fictional demo data and local browser storage;
-            no IRAS or university system is accessed.
+            Created by{" "}
+            <a
+              href={OWNER_GITHUB_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="focus-ring rounded font-semibold text-ink underline-offset-2 transition hover:text-brand hover:underline"
+            >
+              S. M. S. Morsalin
+            </a>
+            . Unofficial student project, not affiliated with or endorsed by
+            Independent University, Bangladesh. This prototype uses fictional
+            demo data and local browser storage; no IRAS or university system is
+            accessed.
           </p>
+          <a
+            href={OWNER_GITHUB_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-secondary mt-4 px-3 py-2 text-xs"
+          >
+            GitHub profile
+          </a>
         </section>
       </div>
     </div>
