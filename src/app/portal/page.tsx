@@ -46,7 +46,12 @@ import {
   type FeedbackEntry,
   type FeedbackStatus,
 } from "@/lib/feedback";
-import { STORAGE_KEYS, clearAllAppData, useStoredState } from "@/lib/storage";
+import {
+  STORAGE_KEYS,
+  clearAllAppData,
+  readStorage,
+  useStoredState,
+} from "@/lib/storage";
 
 function formatDateTime(iso: string) {
   const date = new Date(iso);
@@ -134,6 +139,7 @@ export default function PortalPage() {
       grades,
       attendance,
       cgpaCalculator: calcRows,
+      irasImport: readStorage(STORAGE_KEYS.irasBundle, null),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: "application/json",

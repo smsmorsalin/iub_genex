@@ -1,0 +1,49 @@
+{
+  "manifest_version": 3,
+  "name": "IUB Genex Bridge (unofficial)",
+  "version": "0.2.0",
+  "description": "Hands whitelisted own-account IRAS planning data to IUB Genex. Unofficial; requires IUB IT permission before live use.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://iras.iub.edu.bd/*",
+    "https://irasv1.iub.edu.bd/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "IUB Genex Bridge",
+    "default_popup": "src/popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://iras.iub.edu.bd/*",
+        "https://irasv1.iub.edu.bd/*"
+      ],
+      "js": ["src/content.js"],
+      "run_at": "document_start",
+      "world": "ISOLATED"
+    },
+    {
+      "matches": [
+        "https://iras.iub.edu.bd/*",
+        "https://irasv1.iub.edu.bd/*"
+      ],
+      "js": ["src/page-hook.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "http://localhost/import*",
+        "http://127.0.0.1/import*",
+        "https://iub-genex.vercel.app/import*"
+      ],
+      "js": ["src/app-bridge.js"],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    }
+  ]
+}

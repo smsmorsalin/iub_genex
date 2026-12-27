@@ -38,6 +38,7 @@ export default function SettingsPage() {
       ),
       cgpaCalculator: readStorage(STORAGE_KEYS.calc, []),
       feedback: readStorage<FeedbackEntry[]>(STORAGE_KEYS.feedback, []),
+      irasImport: readStorage(STORAGE_KEYS.irasBundle, null),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: "application/json",
@@ -86,9 +87,9 @@ export default function SettingsPage() {
             Your data stays on this device
           </h2>
           <p className="mt-1 text-xs leading-5 text-muted">
-            Grades, attendance, calculator rows, and feedback are stored only
-            in this browser&apos;s local storage. There is no account or server
-            sync yet.
+            Grades, attendance, calculator rows, feedback, and IRAS bridge
+            imports are stored only in this browser&apos;s local storage. There
+            is no account or server sync yet.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" onClick={exportData} className="btn btn-secondary">
@@ -99,7 +100,7 @@ export default function SettingsPage() {
               onClick={() => {
                 if (
                   window.confirm(
-                    "Clear saved grades, attendance, calculator, and feedback data on this device? This resets to demo data.",
+                    "Clear saved grades, attendance, calculator, feedback, and IRAS import data on this device? This resets to demo data.",
                   )
                 ) {
                   resetData();

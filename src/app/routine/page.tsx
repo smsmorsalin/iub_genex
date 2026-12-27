@@ -22,9 +22,14 @@ import {
 } from "@/lib/routine";
 import {
   DEFAULT_SELECTED_COURSES,
-  DEMO_COURSE_IDS,
   DEMO_SECTIONS,
 } from "@/lib/routine-data";
+import {
+  irasBundleToSections,
+  parseIrasBridgeBundle,
+  type IrasBridgeBundle,
+} from "@/lib/iras";
+import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
 import { cn } from "@/lib/cn";
 
 const DAY_OPTIONS = [
@@ -51,18 +56,11 @@ type CourseInfo = {
   sections: Section[];
 };
 
-const COURSES: CourseInfo[] = DEMO_COURSE_IDS.map((courseId) => {
-  const sections = DEMO_SECTIONS.filter(
-    (section) => section.courseId === courseId,
-  );
-  return {
-    courseId,
-    courseName: sections[0].courseName,
-    credit: sections[0].credit,
-    kind: sections[0].kind,
-    sections,
-  };
-});
+function formatCapturedDate(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "saved";
+  return new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(date);
+}
 
 function formatTimeLabel(slot: string) {
   const parsed = parseTime(slot);
@@ -77,11 +75,57 @@ function formatTimeLabel(slot: string) {
 }
 
 export default function RoutinePage() {
+  const [storedBundle, , storedReady] = useStoredState<IrasBridgeBundle | null>(
+    STORAGE_KEYS.irasBundle,
+    null,
+  );
   const [selected, setSelected] =
     useState<string[]>(DEFAULT_SELECTED_COURSES);
   const [earliestStart, setEarliestStart] = useState("");
   const [daysOff, setDaysOff] = useState<string[]>([]);
   const [routineIndex, setRoutineIndex] = useState(0);
+
+  const importedBundle = useMemo(() => {
+    if (!storedReady || !storedBundle) return null;
+    const result = parseIrasBridgeBundle(storedBundle);
+    return result.ok && result.bundle.offeredSections.length > 0
+      ? result.bundle
+      : null;
+  }, [storedReady, storedBundle]);
+
+  const allSections = useMemo(
+    () => (importedBundle ? irasBundleToSections(importedBundle) : DEMO_SECTIONS),
+    [importedBundle],
+  );
+
+  const catalog = useMemo(() => {
+    const map = new Map<string, CourseInfo>();
+    for (const section of allSections) {
+      const existing = map.get(section.courseId);
+      if (existing) {
+        existing.sections.push(section);
+      } else {
+        map.set(section.courseId, {
+          courseId: section.courseId,
+          courseName: section.courseName,
+          credit: section.credit,
+          kind: section.kind,
+          sections: [section],
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      a.courseId.localeCompare(b.courseId),
+    );
+  }, [allSections]);
+
+  const activeSelected = useMemo(
+    () =>
+      selected.filter((id) =>
+        catalog.some((course) => course.courseId === id),
+      ),
+    [selected, catalog],
+  );
 
   const prefs: RoutinePrefs = useMemo(
     () => ({
@@ -93,8 +137,8 @@ export default function RoutinePage() {
   );
 
   const routines = useMemo(
-    () => generateRoutines(DEMO_SECTIONS, selected, prefs),
-    [selected, prefs],
+    () => generateRoutines(allSections, activeSelected, prefs),
+    [allSections, activeSelected, prefs],
   );
 
   const activeIndex = Math.min(
@@ -103,37 +147,42 @@ export default function RoutinePage() {
   );
   const activeRoutine = routines[activeIndex];
   const backups = useMemo(
-    () => (activeRoutine ? backupSectionsFor(activeRoutine, DEMO_SECTIONS, prefs) : []),
-    [activeRoutine, prefs],
+    () =>
+      activeRoutine
+        ? backupSectionsFor(activeRoutine, allSections, prefs)
+        : [],
+    [activeRoutine, allSections, prefs],
   );
 
   const selectedCredits = useMemo(
     () =>
-      COURSES.filter((course) => selected.includes(course.courseId)).reduce(
-        (sum, course) => sum + course.credit,
-        0,
-      ),
-    [selected],
+      catalog
+        .filter((course) => activeSelected.includes(course.courseId))
+        .reduce((sum, course) => sum + course.credit, 0),
+    [catalog, activeSelected],
   );
 
   const unavailable = useMemo(
     () =>
-      COURSES.filter(
+      catalog.filter(
         (course) =>
-          selected.includes(course.courseId) &&
+          activeSelected.includes(course.courseId) &&
           !course.sections.some(
             (section) => section.seats > 0 && passesPrefs(section, prefs),
           ),
       ),
-    [selected, prefs],
+    [catalog, activeSelected, prefs],
   );
 
   function toggleCourse(courseId: string) {
-    setSelected((current) =>
-      current.includes(courseId)
-        ? current.filter((id) => id !== courseId)
-        : [...current, courseId],
-    );
+    setSelected((current) => {
+      const valid = current.filter((id) =>
+        catalog.some((course) => course.courseId === id),
+      );
+      return valid.includes(courseId)
+        ? valid.filter((id) => id !== courseId)
+        : [...valid, courseId];
+    });
     setRoutineIndex(0);
   }
 
@@ -147,7 +196,7 @@ export default function RoutinePage() {
   }
 
   function resetPreferences() {
-    setSelected(DEFAULT_SELECTED_COURSES);
+    setSelected(importedBundle ? [] : DEFAULT_SELECTED_COURSES);
     setEarliestStart("");
     setDaysOff([]);
     setRoutineIndex(0);
@@ -162,11 +211,18 @@ export default function RoutinePage() {
       <PageHeader
         eyebrow="Planner"
         title="Routine builder"
-        description="Pick courses and generate clash-free weekly grids from the demo catalog. Times use the observed day codes: Sat–Thu, with R = Thursday."
+        description={
+          importedBundle
+            ? "Pick courses and generate clash-free weekly grids from your saved IRAS import. Times use the observed day codes: Sat–Thu, with R = Thursday."
+            : "Pick courses and generate clash-free weekly grids from the demo catalog. Times use the observed day codes: Sat–Thu, with R = Thursday."
+        }
         actions={
           <>
             <span className="badge badge-brand">
-              <Sparkles className="h-3 w-3" /> Fictional demo sections
+              <Sparkles className="h-3 w-3" />{" "}
+              {importedBundle
+                ? `IRAS import · ${formatCapturedDate(importedBundle.capturedAt)}`
+                : "Fictional demo sections"}
             </span>
             <button
               type="button"
@@ -191,13 +247,13 @@ export default function RoutinePage() {
                 </h2>
               </div>
               <span className="badge badge-brand">
-                {selected.length} · {selectedCredits} cr
+                {activeSelected.length} · {selectedCredits} cr
               </span>
             </div>
 
             <div className="mt-3.5 space-y-2">
-              {COURSES.map((course) => {
-                const active = selected.includes(course.courseId);
+              {catalog.map((course) => {
+                const active = activeSelected.includes(course.courseId);
                 const openCount = course.sections.filter(
                   (section) => section.seats > 0 && passesPrefs(section, prefs),
                 ).length;
@@ -313,7 +369,7 @@ export default function RoutinePage() {
 
         {/* Right results */}
         <div className="space-y-5">
-          {selected.length === 0 && (
+          {activeSelected.length === 0 && (
             <section className="card grid place-items-center p-12 text-center">
               <div>
                 <CalendarDays className="mx-auto mb-3 h-8 w-8 text-muted" />
@@ -328,7 +384,7 @@ export default function RoutinePage() {
             </section>
           )}
 
-          {selected.length > 0 && unavailable.length > 0 && (
+          {activeSelected.length > 0 && unavailable.length > 0 && (
             <div className="card flex items-start gap-3 border-[color-mix(in_srgb,var(--warning)_30%,transparent)] p-4">
               <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
               <div>
@@ -344,7 +400,7 @@ export default function RoutinePage() {
             </div>
           )}
 
-          {selected.length > 0 && routines.length === 0 && (
+          {activeSelected.length > 0 && routines.length === 0 && (
             <section className="card p-8 text-center">
               <TriangleAlert className="mx-auto mb-3 h-8 w-8 text-warning" />
               <h2 className="text-base font-semibold text-ink">
@@ -521,8 +577,9 @@ export default function RoutinePage() {
       </div>
 
       <p className="mt-6 text-[11px] leading-5 text-muted">
-        Demo catalog only. No IRAS data is fetched or stored. Confirm section
-        times, seats, and faculty in IRAS or with IUB before registering.
+        {importedBundle
+          ? "Sections come from your saved IRAS bridge import and stay in this browser. Nothing is fetched live. Always confirm times, seats, and faculty in IRAS before registering."
+          : "Demo catalog only. No IRAS data is fetched or stored. Confirm section times, seats, and faculty in IRAS or with IUB before registering."}
       </p>
     </div>
   );

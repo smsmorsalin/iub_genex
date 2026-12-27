@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>IUB Genex Bridge</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="popup">
+      <header class="header">
+        <div>
+          <p class="eyebrow">Unofficial · own account</p>
+          <h1>IUB Genex Bridge</h1>
+        </div>
+        <span class="badge">Bridge 0.2</span>
+      </header>
+
+      <p class="note">
+        Log in to IRAS normally, then open the pages you want to share
+        (offered courses, registration, catalogue). This bridge reads only the
+        responses IRAS already loaded for you — never passwords, cookies, or
+        tokens. Live use requires IUB IT permission.
+      </p>
+
+      <p class="hint">
+        Then open IUB Genex → IRAS import in this browser. The snapshot hands
+        over automatically; Export JSON below is the manual fallback.
+      </p>
+
+      <section class="rows" aria-label="Captured datasets">
+        <div class="row">
+          <span>Offered courses</span>
+          <strong id="offered-count">0</strong>
+        </div>
+        <p id="offered-time" class="time">Not captured yet</p>
+
+        <div class="row">
+          <span>Registered courses</span>
+          <strong id="registered-count">0</strong>
+        </div>
+        <p id="registered-time" class="time">Not captured yet</p>
+
+        <div class="row">
+          <span>Catalogue (groups, advisor)</span>
+          <strong id="catalogue-count">0</strong>
+        </div>
+        <p id="catalogue-time" class="time">Not captured yet</p>
+      </section>
+
+      <p class="hint">
+        Offered courses can take 1–2 minutes to appear in IRAS. Let the IRAS
+        page finish loading, then reopen this popup.
+      </p>
+
+      <div class="actions">
+        <button id="export" type="button" class="primary">
+          Export bridge JSON
+        </button>
+        <button id="clear" type="button" class="secondary">Clear</button>
+      </div>
+
+      <p id="status" class="status" role="status"></p>
+    </main>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

@@ -1,0 +1,151 @@
+:root {
+  color-scheme: dark;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  width: 340px;
+  background: #0b1120;
+  color: #e5edf8;
+}
+
+.popup {
+  padding: 16px;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.eyebrow {
+  margin: 0 0 3px;
+  color: #93a6c4;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+
+.badge {
+  flex-shrink: 0;
+  border: 1px solid #26385c;
+  border-radius: 999px;
+  background: #14213a;
+  color: #9fb4d6;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 4px 8px;
+}
+
+.note,
+.hint {
+  color: #a9b9d4;
+  font-size: 11px;
+  line-height: 17px;
+}
+
+.note {
+  margin: 12px 0;
+}
+
+.hint {
+  margin: 10px 0 0;
+}
+
+.rows {
+  display: grid;
+  gap: 2px;
+  border: 1px solid #1f2f4d;
+  border-radius: 14px;
+  background: #0f192d;
+  padding: 10px 12px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  color: #dce7f7;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.row:first-child {
+  padding-top: 0;
+}
+
+.row strong {
+  font-variant-numeric: tabular-nums;
+  color: #82d6ff;
+}
+
+.time {
+  margin: 2px 0 8px;
+  color: #8296b5;
+  font-size: 10px;
+}
+
+.time:last-child {
+  margin-bottom: 0;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+button {
+  border-radius: 10px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 9px 12px;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.primary {
+  flex: 1;
+  border: 1px solid #3aa9e8;
+  background: #14619a;
+  color: #ffffff;
+}
+
+.secondary {
+  border: 1px solid #26385c;
+  background: transparent;
+  color: #b9c9e3;
+}
+
+.status {
+  min-height: 17px;
+  margin: 10px 0 0;
+  color: #f2c36b;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.status.success {
+  color: #72dba8;
+}
