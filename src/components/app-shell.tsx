@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { OWNER_PORTFOLIO_URL } from "@/lib/site";
+import { IrasOnboarding } from "@/components/iras-onboarding";
 import { ThemeCycleButton, ThemeProvider } from "@/components/theme";
 
 type NavItem = {
@@ -272,9 +273,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                 . Unofficial, not affiliated with IUB.
               </p>
               <p>Stored on this device · No account</p>
+              <Link
+                href="/privacy"
+                className="focus-ring rounded font-medium text-ink-2 underline-offset-2 hover:text-brand hover:underline"
+              >
+                Privacy
+              </Link>
             </footer>
           </main>
         </div>
+        <IrasOnboarding />
       </div>
     </ThemeProvider>
   );

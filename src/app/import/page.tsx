@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import {
   useCallback,
   useEffect,
@@ -9,8 +10,9 @@ import {
   type ChangeEvent,
 } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
+  Download,
   ArrowUpRight,
   CheckCircle2,
   FileText,
@@ -21,6 +23,10 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { cn } from "@/lib/cn";
+import {
+  IRAS_BRIDGE_CHROME_STORE_URL,
+  IRAS_BRIDGE_EDGE_STORE_URL,
+} from "@/lib/site";
 import {
   parseIrasBridgeBundle,
   summarizeIrasBundle,
@@ -80,7 +86,23 @@ function StatTile({
 }
 
 export default function IrasImportPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="py-12 text-center text-sm text-muted">
+          Loading IRAS import...
+        </div>
+      }
+    >
+      <IrasImportContent />
+    </Suspense>
+  );
+}
+
+function IrasImportContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const importStarted = searchParams.get("start") === "1";
   const [storedBundle, setStoredBundle, ready] = useStoredState<
     IrasBridgeBundle | null
   >(STORAGE_KEYS.irasBundle, null);
@@ -132,7 +154,9 @@ export default function IrasImportPage() {
     function applyBridgeBundle(bundle: unknown, automatic: boolean) {
       const result = parseIrasBridgeBundle(bundle);
       if (!result.ok) {
-        showImportFailure(getImportErrorMessage(result.errors));
+        const message = getImportErrorMessage(result.errors);
+        if (importStarted) showImportFailure(message);
+        else setBridgeMessage(message);
         return;
       }
 
@@ -146,7 +170,7 @@ export default function IrasImportPage() {
         const message =
           "No IRAS data was found. Sign in through the extension popup and run Sync from IRAS, then return here.";
         setBridgeMessage(message);
-        showImportFailure(message);
+        if (importStarted) showImportFailure(message);
         return;
       }
 
@@ -209,11 +233,12 @@ export default function IrasImportPage() {
             data.error ??
             "The bridge is connected, but no IRAS pages have been captured yet.";
           setBridgeMessage(message);
-          showImportFailure(message);
+          if (importStarted) showImportFailure(message);
         } else {
-          showImportFailure(
-            data.error ?? "The bridge could not hand over captured data.",
-          );
+          const message =
+            data.error ?? "The bridge could not hand over captured data.";
+          setBridgeMessage(message);
+          if (importStarted) showImportFailure(message);
         }
         return;
       }
@@ -234,9 +259,9 @@ export default function IrasImportPage() {
     timer = window.setTimeout(() => {
       if (settled) return;
       setBridgeStatus("unavailable");
-      if (!storedBundle) {
+      if (!storedBundle && importStarted) {
         showImportFailure(
-          "The IUB Genex Bridge extension was not found. This website cannot install it automatically; the Chrome/Edge store release is still pending.",
+          `The IUB Genex Bridge extension was not found. Install it from a browser store${IRAS_BRIDGE_CHROME_STORE_URL || IRAS_BRIDGE_EDGE_STORE_URL ? " using the link above" : " after its store listing is published"}, then return here.`,
         );
       }
     }, 1200);
@@ -245,7 +270,14 @@ export default function IrasImportPage() {
       window.clearTimeout(timer);
       window.removeEventListener("message", handleBridgeMessage);
     };
-  }, [persistBundle, ready, router, showImportFailure, storedBundle]);
+  }, [
+    importStarted,
+    persistBundle,
+    ready,
+    router,
+    showImportFailure,
+    storedBundle,
+  ]);
 
   const savedResult = useMemo(() => {
     if (!storedBundle) return null;
@@ -345,9 +377,9 @@ export default function IrasImportPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Live data bridge"
-        title="IRAS import"
-        description="With the IUB Genex Bridge extension, your own IRAS planning data syncs here automatically. The file upload is only an optional fallback. The web app never receives your IRAS password, and snapshots stay in this browser."
+        eyebrow="One-time setup"
+        title="Connect IRAS"
+        description="Install the Bridge extension, sign in from its popup, and your data will return here automatically. Genex never receives your IRAS password."
         actions={
           <span className="badge badge-brand">
             <ShieldCheck className="h-3 w-3" /> Read-only bridge
@@ -359,14 +391,10 @@ export default function IrasImportPage() {
         <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
         <p className="text-[11px] leading-5 text-ink-2">
           <span className="font-semibold text-ink">
-            Unofficial, own-account helper — use at your own risk.
+            Unofficial student project; not affiliated with IUB.
           </span>{" "}
-          IUB Genex is not affiliated with or endorsed by IUB; confirm IUB IT
-          rules before live use. Direct sync runs only from the extension popup
-          on your PC: your Student ID and password go straight to
-          iras.iub.edu.bd over HTTPS, stay in memory for that request, and are
-          never stored, logged, or sent to any IUB Genex server. The page-hook
-          mode still reads only responses IRAS already loaded for you.
+          Use only your own IRAS account. Your credentials go directly to IRAS
+          from the extension and are not sent to IUB Genex.
         </p>
       </div>
 
@@ -387,9 +415,9 @@ export default function IrasImportPage() {
 
             <ol className="mt-4 space-y-2 text-xs leading-5 text-ink-2">
               {[
-                "Automatic sync currently needs the IUB Genex Bridge extension in desktop Chrome or Edge. It is not available from a browser store yet.",
-                "Once installed, open the extension popup, enter your own IRAS ID and password, and click Sync from IRAS. Keep it open while courses load.",
-                "Direct sync is not supported on iPhone or iPad. This developer preview is not ready for general student onboarding.",
+                "Install the extension from your browser store. If the listing is not ready, download the preview package below and follow the setup guide.",
+                "Open the extension popup, enter your own IRAS ID and password, then click Sync from IRAS.",
+                "Keep this page open. When sync succeeds, Genex saves your data and returns you Home.",
               ].map((step, index) => (
                 <li key={step} className="flex items-start gap-2.5">
                   <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-surface-2 text-[10px] font-semibold text-muted">
@@ -400,24 +428,66 @@ export default function IrasImportPage() {
               ))}
             </ol>
 
+            <div className="mt-4 flex flex-wrap gap-2">
+              {IRAS_BRIDGE_CHROME_STORE_URL && (
+                <a
+                  href={IRAS_BRIDGE_CHROME_STORE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-primary"
+                >
+                  Install for Chrome
+                  <ArrowUpRight className="h-4 w-4" />
+                </a>
+              )}
+              {IRAS_BRIDGE_EDGE_STORE_URL && (
+                <a
+                  href={IRAS_BRIDGE_EDGE_STORE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-primary"
+                >
+                  Install for Edge
+                  <ArrowUpRight className="h-4 w-4" />
+                </a>
+              )}
+              {!IRAS_BRIDGE_CHROME_STORE_URL &&
+                !IRAS_BRIDGE_EDGE_STORE_URL && (
+                  <a
+                    href="/downloads/iub-genex-bridge-0.3.0.zip"
+                    download
+                    className="btn btn-primary"
+                  >
+                    <Download className="h-4 w-4" />
+                    Download preview extension
+                  </a>
+                )}
+            </div>
+            {!IRAS_BRIDGE_CHROME_STORE_URL &&
+              !IRAS_BRIDGE_EDGE_STORE_URL && (
+                <p className="mt-2 text-[11px] leading-5 text-muted">
+                  The preview download still needs manual browser setup. Store
+                  install links appear here after publication.
+                </p>
+              )}
+
             <details className="mt-4 rounded-xl border border-line bg-surface-2/40 px-3.5 py-3">
               <summary className="cursor-pointer text-xs font-medium text-ink">
-                Developer preview setup
+                Preview setup guide
               </summary>
               <ol className="mt-3 list-decimal space-y-2 pl-4 text-[11px] leading-5 text-muted">
                 <li>
+                  Download and extract the preview ZIP.
+                </li>
+                <li>
                   Open <code>chrome://extensions</code> or{" "}
-                  <code>edge://extensions</code>, turn on Developer mode, choose
-                  Load unpacked, and select the repository&apos;s{" "}
-                  <code>extension/</code> folder.
+                  <code>edge://extensions</code>, enable Developer mode, choose
+                  Load unpacked, and select the extracted folder containing{" "}
+                  <code>manifest.json</code>.
                 </li>
                 <li>
-                  Pin the extension, open this page in the same browser, then
-                  start Sync from IRAS in the extension popup.
-                </li>
-                <li>
-                  If automatic transfer is unavailable, choose Export bridge
-                  JSON in the popup and use the optional file import below.
+                  Pin the extension, return here, open its popup, and click Sync
+                  from IRAS. Keep the popup open until it finishes.
                 </li>
               </ol>
             </details>
@@ -437,7 +507,7 @@ export default function IrasImportPage() {
                 (bridgeMessage ||
                   "Connected to IUB Genex Bridge. Captured data was received automatically.")}
               {bridgeStatus === "unavailable" &&
-                "Bridge extension not detected. Automatic sync needs the extension; importing a bridge file is an optional fallback."}
+                "Extension not detected. Use the store link above when available, or install the preview package."}
             </p>
 
             <details className="mt-4 rounded-xl border border-line bg-surface-2/40 px-3.5 py-3">
@@ -774,71 +844,24 @@ export default function IrasImportPage() {
           )}
         </div>
 
-        <div className="space-y-5">
-          <section className="card animate-in p-5">
-            <div className="flex items-center gap-2.5">
-              <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-soft text-brand">
-                <ShieldCheck className="h-[18px] w-[18px]" />
-              </span>
-              <div>
-                <p className="eyebrow">Privacy</p>
-                <h2 className="text-base font-semibold tracking-tight text-ink">
-                  What the bridge keeps
-                </h2>
-              </div>
-            </div>
-            <ul className="mt-4 space-y-2.5">
-              {[
-                "Offered sections: course code/title, credits, section, time, seats, faculty, semester.",
-                "Registered courses: course code, section, semester, grade, class/attendance counts, class time.",
-                "Catalogue: requirement group, course type, advisor name, credit totals.",
-                "Direct sync on this PC: Student ID and password are used in extension memory for one IRAS login request only; the IRAS token stays in extension memory and is dropped when sync ends.",
-                "Not saved or sent to IUB Genex: passwords, cookies, tokens, student IDs, NID, family, address, income, CGPA, admission codes, and internal catalog IDs.",
-              ].map((point) => (
-                <li
-                  key={point}
-                  className="flex items-start gap-2.5 text-xs leading-5 text-ink-2"
-                >
-                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
-                  {point}
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="card animate-in p-5">
-            <div className="flex items-center gap-2.5">
-              <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-soft text-brand">
-                <FileText className="h-[18px] w-[18px]" />
-              </span>
-              <div>
-                <p className="eyebrow">Storage</p>
-                <h2 className="text-base font-semibold tracking-tight text-ink">
-                  Stays on this device
-                </h2>
-              </div>
-            </div>
-            <p className="mt-3 text-xs leading-5 text-muted">
-              The saved snapshot lives in this browser under{" "}
-              <code className="rounded bg-surface-2 px-1 py-0.5 text-[10px]">
-                {STORAGE_KEYS.irasBundle}
-              </code>
-              . Nothing is uploaded to a server. Do not import someone else&apos;s
-              IRAS export, and clear imported data on shared devices.
-            </p>
-            <p className="mt-3 text-[11px] leading-5 text-muted">
-              The extension source lives in{" "}
-              <code className="rounded bg-surface-2 px-1 py-0.5 text-[10px]">
-                extension/
-              </code>{" "}
-              with setup notes in{" "}
-              <code className="rounded bg-surface-2 px-1 py-0.5 text-[10px]">
-                IRAS_BRIDGE.md
-              </code>
-              .
-            </p>
-          </section>
-        </div>
+        <details className="card h-fit p-4">
+          <summary className="cursor-pointer text-sm font-semibold text-ink">
+            Privacy and storage
+          </summary>
+          <p className="mt-3 text-xs leading-5 text-muted">
+            Your password and IRAS token stay in extension memory and are sent
+            only to IRAS. The sanitized course snapshot is saved on this device
+            under <code>{STORAGE_KEYS.irasBundle}</code>; it is not uploaded to
+            an IUB Genex server.
+          </p>
+          <p className="mt-3 text-xs leading-5 text-muted">
+            Read the full{" "}
+            <Link href="/privacy" className="text-brand underline">
+              privacy policy
+            </Link>
+            .
+          </p>
+        </details>
       </div>
 
       {failureMessage && (

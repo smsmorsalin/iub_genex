@@ -63,6 +63,8 @@ Deferred / excluded:
 
 > **Distribution note:** loading an unpacked folder is only for development. Real users should install the extension once from a browser store listing (Chrome Web Store / Edge Add-ons), which is still a planned release step. Users should never have to load the source folder themselves.
 
+See [`STORE_PUBLISHING.md`](./STORE_PUBLISHING.md) for the store upload steps and preview package.
+
 After updating extension files, reload the unpacked extension in `chrome://extensions`.
 
 ## Files
