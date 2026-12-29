@@ -1,7 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+} from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -33,6 +41,24 @@ function formatCaptured(iso: string): string {
   }).format(date);
 }
 
+function getImportErrorMessage(errors: string[]): string {
+  if (
+    errors.some((error) =>
+      error.includes("not an IUB Genex Bridge export"),
+    )
+  ) {
+    return "That is not a Genex data export. If you selected manifest.json, it is only an extension setup file. In the extension popup, choose Export bridge JSON and select the downloaded file.";
+  }
+  if (
+    errors.some((error) =>
+      error.startsWith("Unsupported bridge export version."),
+    )
+  ) {
+    return "This export was made by an incompatible version. Update the IUB Genex Bridge extension, then export the file again.";
+  }
+  return "This bridge file is incomplete or invalid. Export a fresh bridge JSON file from the extension and try again.";
+}
+
 function StatTile({
   label,
   value,
@@ -54,6 +80,7 @@ function StatTile({
 }
 
 export default function IrasImportPage() {
+  const router = useRouter();
   const [storedBundle, setStoredBundle, ready] = useStoredState<
     IrasBridgeBundle | null
   >(STORAGE_KEYS.irasBundle, null);
@@ -63,9 +90,34 @@ export default function IrasImportPage() {
   const [fileName, setFileName] = useState("");
   const [notice, setNotice] = useState("");
   const [reading, setReading] = useState(false);
+  const [failureMessage, setFailureMessage] = useState("");
   const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus>("checking");
   const [bridgeMessage, setBridgeMessage] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const showImportFailure = useCallback((message: string) => {
+    setErrors([message]);
+    setFailureMessage(message);
+  }, []);
+
+  const persistBundle = useCallback(
+    (bundle: IrasBridgeBundle) => {
+      try {
+        window.localStorage.setItem(
+          STORAGE_KEYS.irasBundle,
+          JSON.stringify(bundle),
+        );
+      } catch {
+        showImportFailure(
+          "Your browser could not save this IRAS data. Check that site storage is enabled, then try again.",
+        );
+        return false;
+      }
+      setStoredBundle(bundle);
+      return true;
+    },
+    [setStoredBundle, showImportFailure],
+  );
 
   useEffect(() => {
     if (!ready) return;
@@ -80,7 +132,7 @@ export default function IrasImportPage() {
     function applyBridgeBundle(bundle: unknown, automatic: boolean) {
       const result = parseIrasBridgeBundle(bundle);
       if (!result.ok) {
-        setErrors(result.errors);
+        showImportFailure(getImportErrorMessage(result.errors));
         return;
       }
 
@@ -91,15 +143,17 @@ export default function IrasImportPage() {
           summaryResult.catalogueRows ===
         0
       ) {
-        setBridgeMessage(
-          "The bridge is connected, but its snapshot is empty. Use Direct sync in the extension popup or open the relevant IRAS pages first.",
-        );
+        const message =
+          "No IRAS data was found. Sign in through the extension popup and run Sync from IRAS, then return here.";
+        setBridgeMessage(message);
+        showImportFailure(message);
         return;
       }
 
-      setStoredBundle(result.bundle);
+      if (!persistBundle(result.bundle)) return;
       setPending(null);
       setErrors([]);
+      setFailureMessage("");
       setWarnings(result.warnings);
       setFileName(
         automatic
@@ -112,6 +166,7 @@ export default function IrasImportPage() {
           result.bundle.capturedAt,
         )}). The Routine builder now uses these offered sections.`,
       );
+      router.push("/");
     }
 
     function handleBridgeMessage(event: MessageEvent) {
@@ -150,14 +205,15 @@ export default function IrasImportPage() {
 
       if (!data.ok || !data.bundle) {
         if (data.empty) {
-          setBridgeMessage(
+          const message =
             data.error ??
-              "The bridge is connected, but no IRAS pages have been captured yet.",
-          );
+            "The bridge is connected, but no IRAS pages have been captured yet.";
+          setBridgeMessage(message);
+          showImportFailure(message);
         } else {
-          setErrors([
+          showImportFailure(
             data.error ?? "The bridge could not hand over captured data.",
-          ]);
+          );
         }
         return;
       }
@@ -178,13 +234,18 @@ export default function IrasImportPage() {
     timer = window.setTimeout(() => {
       if (settled) return;
       setBridgeStatus("unavailable");
+      if (!storedBundle) {
+        showImportFailure(
+          "The IUB Genex Bridge extension was not found. This website cannot install it automatically; the Chrome/Edge store release is still pending.",
+        );
+      }
     }, 1200);
 
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("message", handleBridgeMessage);
     };
-  }, [ready, setStoredBundle]);
+  }, [persistBundle, ready, router, showImportFailure, storedBundle]);
 
   const savedResult = useMemo(() => {
     if (!storedBundle) return null;
@@ -205,6 +266,7 @@ export default function IrasImportPage() {
 
     setNotice("");
     setErrors([]);
+    setFailureMessage("");
     setWarnings([]);
     setPending(null);
     setFileName(file.name);
@@ -212,9 +274,9 @@ export default function IrasImportPage() {
 
     try {
       if (file.size > MAX_FILE_BYTES) {
-        setErrors([
+        showImportFailure(
           "That file is over 10 MB. Export a fresh bridge file and try again.",
-        ]);
+        );
         return;
       }
       const text = await file.text();
@@ -222,18 +284,20 @@ export default function IrasImportPage() {
       try {
         data = JSON.parse(text);
       } catch {
-        setErrors(["The file is not valid JSON."]);
+        showImportFailure(
+          "That file is not a valid bridge export. Choose the file downloaded from Export bridge JSON in the extension popup.",
+        );
         return;
       }
       const result = parseIrasBridgeBundle(data);
       if (!result.ok) {
-        setErrors(result.errors);
+        showImportFailure(getImportErrorMessage(result.errors));
         return;
       }
       setPending(result.bundle);
       setWarnings(result.warnings);
     } catch {
-      setErrors(["Could not read that file."]);
+      showImportFailure("Could not read that bridge file. Please export it again.");
     } finally {
       setReading(false);
     }
@@ -241,20 +305,23 @@ export default function IrasImportPage() {
 
   function saveImport() {
     if (!pending) return;
-    setStoredBundle(pending);
+    if (!persistBundle(pending)) return;
     setPending(null);
     setErrors([]);
+    setFailureMessage("");
     setWarnings([]);
     setFileName("");
     setNotice(
       "Saved to this browser. The Routine builder now uses these offered sections.",
     );
+    router.push("/");
   }
 
   function discardPreview() {
     setPending(null);
     setWarnings([]);
     setErrors([]);
+    setFailureMessage("");
     setFileName("");
   }
 
@@ -270,6 +337,7 @@ export default function IrasImportPage() {
     setPending(null);
     setWarnings([]);
     setErrors([]);
+    setFailureMessage("");
     setFileName("");
     setNotice("Import removed. The Routine builder is back to the fictional demo catalog.");
   }
@@ -279,7 +347,7 @@ export default function IrasImportPage() {
       <PageHeader
         eyebrow="Live data bridge"
         title="IRAS import"
-        description="With the optional IUB Genex Bridge extension, your own IRAS planning data can sync directly from this PC or be captured from IRAS pages you open yourself, then transfer here automatically. You can also upload an exported JSON file. The IUB Genex web app never receives your IRAS password, and snapshots stay in this browser."
+        description="With the IUB Genex Bridge extension, your own IRAS planning data syncs here automatically. The file upload is only an optional fallback. The web app never receives your IRAS password, and snapshots stay in this browser."
         actions={
           <span className="badge badge-brand">
             <ShieldCheck className="h-3 w-3" /> Read-only bridge
@@ -310,21 +378,18 @@ export default function IrasImportPage() {
                 <Upload className="h-[18px] w-[18px]" />
               </span>
               <div>
-                <p className="eyebrow">Step 1</p>
+                <p className="eyebrow">IRAS connection</p>
                 <h2 className="text-base font-semibold tracking-tight text-ink">
-                  Receive bridge data
+                  Connect IRAS
                 </h2>
               </div>
             </div>
 
             <ol className="mt-4 space-y-2 text-xs leading-5 text-ink-2">
               {[
-                "Install the unofficial IUB Genex Bridge extension once in Chrome/Edge. Store release is still planned; for the current dev preview, load the extension/ folder once via chrome://extensions → Load unpacked.",
-                "Open this IRAS import page in the same browser and keep it open — it updates itself when sync finishes.",
-                "Direct sync: open the extension popup, enter your own IRAS Student ID and password, and click Sync from IRAS. Credentials stay in extension memory on this PC and are sent only to iras.iub.edu.bd. Keep the popup open; offered courses can take 1–2 minutes.",
-                "Or capture pages yourself: log in to IRAS normally, then open Offered Courses, Registration, and Catalogue pages so IRAS loads them.",
-                "Fallback: in the extension popup click Export bridge JSON, then upload that file below.",
-                "On iPhone or iPad, the Chromium bridge extension does not run in this browser flow. Upload a bridge JSON file transferred from a supported desktop browser; import stays in this browser and does not connect to IRAS.",
+                "Automatic sync currently needs the IUB Genex Bridge extension in desktop Chrome or Edge. It is not available from a browser store yet.",
+                "Once installed, open the extension popup, enter your own IRAS ID and password, and click Sync from IRAS. Keep it open while courses load.",
+                "Direct sync is not supported on iPhone or iPad. This developer preview is not ready for general student onboarding.",
               ].map((step, index) => (
                 <li key={step} className="flex items-start gap-2.5">
                   <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-surface-2 text-[10px] font-semibold text-muted">
@@ -334,6 +399,28 @@ export default function IrasImportPage() {
                 </li>
               ))}
             </ol>
+
+            <details className="mt-4 rounded-xl border border-line bg-surface-2/40 px-3.5 py-3">
+              <summary className="cursor-pointer text-xs font-medium text-ink">
+                Developer preview setup
+              </summary>
+              <ol className="mt-3 list-decimal space-y-2 pl-4 text-[11px] leading-5 text-muted">
+                <li>
+                  Open <code>chrome://extensions</code> or{" "}
+                  <code>edge://extensions</code>, turn on Developer mode, choose
+                  Load unpacked, and select the repository&apos;s{" "}
+                  <code>extension/</code> folder.
+                </li>
+                <li>
+                  Pin the extension, open this page in the same browser, then
+                  start Sync from IRAS in the extension popup.
+                </li>
+                <li>
+                  If automatic transfer is unavailable, choose Export bridge
+                  JSON in the popup and use the optional file import below.
+                </li>
+              </ol>
+            </details>
 
             <p
               role="status"
@@ -350,34 +437,46 @@ export default function IrasImportPage() {
                 (bridgeMessage ||
                   "Connected to IUB Genex Bridge. Captured data was received automatically.")}
               {bridgeStatus === "unavailable" &&
-                "Bridge extension not detected in this browser. Upload a bridge JSON file below, or install the extension from extension/ on a supported desktop browser."}
+                "Bridge extension not detected. Automatic sync needs the extension; importing a bridge file is an optional fallback."}
             </p>
 
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              <input
-                ref={inputRef}
-                id="iras-bridge-file"
-                type="file"
-                accept="application/json,.json"
-                className="sr-only"
-                onChange={handleFile}
-                disabled={reading || !ready}
-              />
-              <button
-                type="button"
-                onClick={() => inputRef.current?.click()}
-                disabled={reading || !ready}
-                className="btn btn-secondary"
-              >
-                <Upload className="h-4 w-4" />
-                {reading ? "Reading…" : "Upload bridge JSON"}
-              </button>
-              {fileName && (
-                <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
-                  <FileText className="h-3.5 w-3.5" /> {fileName}
-                </span>
-              )}
-            </div>
+            <details className="mt-4 rounded-xl border border-line bg-surface-2/40 px-3.5 py-3">
+              <summary className="cursor-pointer text-xs font-medium text-ink">
+                Optional: import an exported bridge file
+              </summary>
+              <div className="mt-3">
+                <p className="text-[11px] leading-5 text-muted">
+                  Choose the file downloaded from <strong>Export bridge JSON</strong>{" "}
+                  in the extension popup. <code>manifest.json</code> is not a
+                  student data export.
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <input
+                    ref={inputRef}
+                    id="iras-bridge-file"
+                    type="file"
+                    accept="application/json,.json"
+                    className="sr-only"
+                    onChange={handleFile}
+                    disabled={reading || !ready}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => inputRef.current?.click()}
+                    disabled={reading || !ready}
+                    className="btn btn-secondary"
+                  >
+                    <Upload className="h-4 w-4" />
+                    {reading ? "Reading…" : "Choose export file"}
+                  </button>
+                  {fileName && (
+                    <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
+                      <FileText className="h-3.5 w-3.5" /> {fileName}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </details>
 
             {errors.length > 0 && (
               <ul
@@ -741,6 +840,50 @@ export default function IrasImportPage() {
           </section>
         </div>
       </div>
+
+      {failureMessage && (
+        <div
+          className="fixed inset-0 z-[110] grid place-items-center bg-black/65 p-4 backdrop-blur-sm"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="iras-import-failed-title"
+        >
+          <section className="card w-full max-w-md animate-in p-6 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[color-mix(in_srgb,var(--danger)_12%,transparent)] text-danger">
+                <TriangleAlert className="h-5 w-5" />
+              </span>
+              <div>
+                <h2
+                  id="iras-import-failed-title"
+                  className="text-base font-semibold text-ink"
+                >
+                  IRAS import didn&apos;t finish
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-muted">
+                  {failureMessage}
+                </p>
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={() => router.push("/")}
+                className="btn btn-secondary"
+              >
+                Continue without IRAS
+              </button>
+              <button
+                type="button"
+                onClick={() => setFailureMessage("")}
+                className="btn btn-primary ml-2"
+              >
+                Got it
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

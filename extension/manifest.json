@@ -39,7 +39,8 @@
       "matches": [
         "http://localhost/import*",
         "http://127.0.0.1/import*",
-        "https://iub-genex.vercel.app/import*"
+        "https://iub-genex.vercel.app/import*",
+        "https://iub-genex.smsmorsalin.workers.dev/import*"
       ],
       "js": ["src/app-bridge.js"],
       "run_at": "document_idle",

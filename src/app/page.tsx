@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
   BookOpen,
@@ -13,6 +15,7 @@ import {
   ShieldCheck,
   Sparkles,
   TriangleAlert,
+  Upload,
   type LucideIcon,
 } from "lucide-react";
 import { ProgressRing } from "@/components/progress-ring";
@@ -109,6 +112,7 @@ function StatCard({
 }
 
 export default function HomePage() {
+  const router = useRouter();
   const [storedCourses] = useStoredState<CourseRecord[]>(
     STORAGE_KEYS.grades,
     DEFAULT_COURSES,
@@ -117,6 +121,16 @@ export default function HomePage() {
     STORAGE_KEYS.attendance,
     DEFAULT_ATTENDANCE,
   );
+  const [storedIrasBundle] = useStoredState(
+    STORAGE_KEYS.irasBundle,
+    null,
+  );
+  const [
+    onboardingDismissed,
+    setOnboardingDismissed,
+    onboardingReady,
+  ] = useStoredState(STORAGE_KEYS.irasOnboarding, false);
+  const [showNoIrasWarning, setShowNoIrasWarning] = useState(false);
 
   const courses = Array.isArray(storedCourses) ? storedCourses : DEFAULT_COURSES;
   const attendance = Array.isArray(storedAttendance)
@@ -182,6 +196,18 @@ export default function HomePage() {
   const retakeCourses = getLatestAttempts(courses).filter(
     (attempt) => attempt.attempts > 1,
   ).length;
+  const showIrasWelcome =
+    onboardingReady && !storedIrasBundle && !onboardingDismissed;
+
+  function startIrasImport() {
+    setOnboardingDismissed(true);
+    router.push("/import");
+  }
+
+  function continueWithoutIras() {
+    setOnboardingDismissed(true);
+    setShowNoIrasWarning(false);
+  }
 
   return (
     <div className="space-y-6">
@@ -211,6 +237,14 @@ export default function HomePage() {
               Everything runs on deterministic rules and stays in this browser.
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={startIrasImport}
+                className="btn border border-white/25 bg-white/10 text-white backdrop-blur hover:bg-white/15"
+              >
+                <Upload className="h-4 w-4" />
+                Import IRAS data
+              </button>
               <Link
                 href="/routine"
                 className="btn bg-white text-[#4338ca] shadow-lg hover:bg-white/90"
@@ -465,6 +499,82 @@ export default function HomePage() {
           </section>
         </div>
       </div>
+
+      {showIrasWelcome && (
+        <div
+          className="fixed inset-0 z-[100] grid place-items-center bg-black/65 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="iras-welcome-title"
+        >
+          <section className="card w-full max-w-lg animate-in p-6 shadow-2xl sm:p-7">
+            {showNoIrasWarning ? (
+              <>
+                <p className="eyebrow">Continue without IRAS</p>
+                <h2
+                  id="iras-welcome-title"
+                  className="mt-1 text-xl font-semibold tracking-tight text-ink"
+                >
+                  What won&apos;t be available
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-muted">
+                  You can still enter grades and attendance manually and use
+                  the CGPA calculator. Without an IRAS import, you won&apos;t
+                  get live offered courses for Routine, imported registered
+                  course attendance, or catalogue-based advisor information.
+                </p>
+                <div className="mt-5 flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowNoIrasWarning(false)}
+                    className="btn btn-secondary"
+                  >
+                    Go back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={continueWithoutIras}
+                    className="btn btn-primary"
+                  >
+                    Continue to dashboard
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="eyebrow">Welcome to IUB Genex</p>
+                <h2
+                  id="iras-welcome-title"
+                  className="mt-1 text-xl font-semibold tracking-tight text-ink"
+                >
+                  Start with your IRAS data
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-muted">
+                  Importing your own data enables live course planning. Your
+                  IRAS password is never entered on the IUB Genex website.
+                </p>
+                <div className="mt-5 flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={startIrasImport}
+                    className="btn btn-primary justify-center"
+                  >
+                    <Upload className="h-4 w-4" />
+                    Import IRAS data
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowNoIrasWarning(true)}
+                    className="btn btn-secondary justify-center"
+                  >
+                    Continue without IRAS data
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }

@@ -34,7 +34,8 @@ Automatic handoff runs only on `/import` pages of these origins, listed in `mani
 
 - `http://localhost/import*` (any local port)
 - `http://127.0.0.1/import*`
-- `https://iub-genex.vercel.app/import*` — placeholder; change this if the deployed domain is different
+- `https://iub-genex.vercel.app/import*`
+- `https://iub-genex.smsmorsalin.workers.dev/import*`
 
 ## Scope
 
