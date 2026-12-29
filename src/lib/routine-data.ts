@@ -239,14 +239,15 @@ export const DEMO_SECTIONS: Section[] = [
   },
 ];
 
-export const DEMO_COURSE_IDS = Array.from(
-  new Set(DEMO_SECTIONS.map((section) => section.courseId)),
-);
-
-export const DEFAULT_SELECTED_COURSES = [
+const DEMO_SELECTED_COURSES = [
   "CSE 201",
   "CSE 201L",
   "CSE 210",
   "MAT 201",
   "ENG 201",
 ];
+
+export const DEFAULT_SECTIONS: Section[] =
+  process.env.NODE_ENV === "production" ? [] : DEMO_SECTIONS;
+export const DEFAULT_SELECTED_COURSES =
+  process.env.NODE_ENV === "production" ? [] : DEMO_SELECTED_COURSES;

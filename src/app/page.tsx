@@ -122,6 +122,8 @@ export default function HomePage() {
   const attendance = Array.isArray(storedAttendance)
     ? storedAttendance
     : DEFAULT_ATTENDANCE;
+  const hasGrades = courses.length > 0;
+  const hasAttendance = attendance.length > 0;
 
   const cgpa = computeCgpaFromRecords(courses);
   const earned = computeEarnedCredits(courses);
@@ -193,7 +195,7 @@ export default function HomePage() {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-semibold tracking-wide text-white/90 backdrop-blur">
-                Spring 2027 · Demo workspace
+                Your academic workspace
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-medium text-white/80 backdrop-blur">
                 <ShieldCheck className="h-3 w-3" /> Local-first
@@ -230,8 +232,8 @@ export default function HomePage() {
             <div className="rounded-full border border-white/15 bg-white/[0.07] p-2 backdrop-blur-sm">
               <ProgressRing
                 value={cgpa}
-                label={cgpa.toFixed(2)}
-                sublabel="Demo CGPA · 4.00 scale"
+                label={hasGrades ? cgpa.toFixed(2) : "—"}
+                sublabel={hasGrades ? "Saved CGPA · 4.00 scale" : "Add grades to calculate"}
               />
             </div>
           </div>
@@ -243,15 +245,23 @@ export default function HomePage() {
         <StatCard
           icon={GraduationCap}
           label="CGPA"
-          value={cgpa.toFixed(2)}
-          hint={`${gpaCredits} credits counted · retake rules applied`}
+          value={hasGrades ? cgpa.toFixed(2) : "—"}
+          hint={
+            hasGrades
+              ? `${gpaCredits} credits counted · retake rules applied`
+              : "Add grade records to calculate"
+          }
           iconClass="bg-brand-soft text-brand"
         />
         <StatCard
           icon={BookOpen}
           label="Credits earned"
-          value={String(earned)}
-          hint={`${uniqueCourses} graded courses completed`}
+          value={hasGrades ? String(earned) : "—"}
+          hint={
+            hasGrades
+              ? `${uniqueCourses} graded courses completed`
+              : "No grade records saved"
+          }
           iconClass="bg-[color-mix(in_srgb,var(--success)_12%,transparent)] text-success"
         />
         <StatCard
@@ -264,8 +274,12 @@ export default function HomePage() {
         <StatCard
           icon={RefreshCw}
           label="Withdrawals"
-          value={String(withdrawals)}
-          hint={`${retakeCourses} retaken course${retakeCourses === 1 ? "" : "s"} in demo`}
+          value={hasGrades ? String(withdrawals) : "—"}
+          hint={
+            hasGrades
+              ? `${retakeCourses} retaken course${retakeCourses === 1 ? "" : "s"} recorded`
+              : "No grade records saved"
+          }
           iconClass="bg-surface-3 text-ink-2"
         />
       </section>
@@ -292,8 +306,9 @@ export default function HomePage() {
             {steps.length === 0 ? (
               <div className="card-soft flex items-center gap-3 p-4 text-sm text-ink-2">
                 <CheckCircle2 className="h-5 w-5 text-success" />
-                Nothing urgent from the demo data. Keep tracking your grades and
-                attendance.
+                {hasGrades || hasAttendance
+                  ? "Nothing urgent in your saved records. Keep tracking your grades and attendance."
+                  : "Add your grades and attendance to see personalized planning suggestions."}
               </div>
             ) : (
               <ul className="space-y-2.5">
@@ -420,7 +435,7 @@ export default function HomePage() {
           <section className="card animate-in p-5">
             <p className="eyebrow">Semester snapshot</p>
             <h2 className="mt-1 text-lg font-semibold tracking-tight text-ink">
-              Demo account
+              Your records
             </h2>
             <dl className="mt-4 space-y-2.5 text-sm">
               {[
@@ -442,8 +457,9 @@ export default function HomePage() {
             <div className="card-soft mt-4 flex items-start gap-2.5 p-3">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
               <p className="text-[11px] leading-4 text-muted">
-                Sample data only. Edit grades or attendance and changes save
-                automatically in this browser.
+                {hasGrades || hasAttendance
+                  ? "Your records are saved locally in this browser."
+                  : "No academic records are saved yet. Add them on the Grades or Attendance page."}
               </p>
             </div>
           </section>

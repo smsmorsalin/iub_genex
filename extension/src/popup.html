@@ -13,19 +13,61 @@
           <p class="eyebrow">Unofficial · own account</p>
           <h1>IUB Genex Bridge</h1>
         </div>
-        <span class="badge">Bridge 0.2</span>
+        <span class="badge">Bridge 0.3</span>
       </header>
 
+      <section class="sync" aria-labelledby="sync-title">
+        <h2 id="sync-title">Direct sync from this PC</h2>
+        <p class="hint">
+          Signs in to IRAS from this extension, fetches your own offered
+          courses, registered courses, and catalogue, and keeps only the
+          sanitized snapshot. Your Student ID and password are sent only to
+          iras.iub.edu.bd, stay in memory for this request, and are never
+          stored or logged. Use at your own risk; IUB Genex is not affiliated
+          with IUB.
+        </p>
+
+        <form id="sync-form" autocomplete="off">
+          <label for="username">Student ID / IRAS username</label>
+          <input
+            id="username"
+            name="username"
+            type="text"
+            inputmode="email"
+            autocomplete="off"
+            autocapitalize="none"
+            spellcheck="false"
+            maxlength="100"
+            required
+          />
+
+          <label for="password">IRAS password</label>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            autocomplete="off"
+            maxlength="100"
+            required
+          />
+
+          <button id="sync" type="submit" class="primary">
+            Sync from IRAS
+          </button>
+        </form>
+        <p id="sync-status" class="status" role="status"></p>
+      </section>
+
       <p class="note">
-        Log in to IRAS normally, then open the pages you want to share
-        (offered courses, registration, catalogue). This bridge reads only the
-        responses IRAS already loaded for you — never passwords, cookies, or
-        tokens. Live use requires IUB IT permission.
+        <strong>Or capture pages yourself:</strong> log in to IRAS normally,
+        then open the pages you want to share (offered courses, registration,
+        catalogue). This bridge reads only the responses IRAS already loaded.
       </p>
 
       <p class="hint">
         Then open IUB Genex → IRAS import in this browser. The snapshot hands
-        over automatically; Export JSON below is the manual fallback.
+        over automatically, and an already-open import page updates by itself
+        when a sync finishes. Export JSON below is the manual fallback.
       </p>
 
       <section class="rows" aria-label="Captured datasets">
@@ -49,8 +91,8 @@
       </section>
 
       <p class="hint">
-        Offered courses can take 1–2 minutes to appear in IRAS. Let the IRAS
-        page finish loading, then reopen this popup.
+        Offered courses can take 1–2 minutes from IRAS. Keep this popup open
+        while a direct sync is running.
       </p>
 
       <div class="actions">

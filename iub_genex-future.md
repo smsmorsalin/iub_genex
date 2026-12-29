@@ -43,6 +43,9 @@ The local prototype has a feedback form and a local-only owner portal. Before re
 
 ## Community
 - Bad words are forbidden in all community text (ideas, comments, notes, posts). A moderation bot automatically cleans them up before publishing, with repeated abuse sent to a moderator.
+- Faculty reviews: one review per student/course/faculty, anonymous in public but account-linked for moderation; include reporting, correction/reply, and a moderator queue before publication.
+- Ideas board: authenticated posts, one vote per student, comments, status tracking, reports, and moderation before anything is public.
+- Verified advisor directory: publish designation, department, email, and office only from official IUB sources with source links and last-checked dates; never infer missing details.
 - Study group and project partner finder (opt-in)
 - Course resource shelf: own notes and links, no copyrighted books or leaked questions
 - Club and event board
@@ -63,6 +66,7 @@ The local prototype has a feedback form and a local-only owner portal. Before re
 - Official read-only data access
 - Official sign-in
 - Sending top-voted ideas to the university
+- An authorized IRAS workflow that works on iPhone/iPad without the browser extension. Do not fetch IRAS directly or proxy credentials until IUB provides written permission and a supported interface; the current bridge JSON upload is the only extension-free path.
 
 ## Course and program insights (needs opt-in data and IUB approval)
 Goal: help students pick courses and help IUB see where students struggle. Use only

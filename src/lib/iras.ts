@@ -1,3 +1,4 @@
+import type { AttendanceRecord } from "./attendance";
 import { parseTime, type Section } from "./routine";
 
 export const IRAS_BUNDLE_SOURCE = "iub-genex-bridge";
@@ -245,6 +246,117 @@ export function irasBundleToSections(bundle: IrasBridgeBundle): Section[] {
     seats: row.seats,
     kind: inferKind(row.courseId, row.courseName),
   }));
+}
+
+export type IrasAttendanceCandidate = {
+  courseId: string;
+  title: string;
+  held: number;
+  attended: number;
+  semester: string;
+  section: number | null;
+  classTime: string;
+};
+
+/**
+ * Registered rows with no final grade are treated as in-progress/current.
+ * IRAS responses do not include an explicit "active" flag, so this is a
+ * planning assumption and is surfaced as "current" only where stated.
+ */
+export function selectCurrentRegisteredCourses(
+  bundle: IrasBridgeBundle,
+): IrasRegisteredCourse[] {
+  const latestByCourse = new Map<string, IrasRegisteredCourse>();
+  for (const row of bundle.registeredCourses) {
+    if (row.grade !== "") continue;
+    latestByCourse.set(row.courseId, row);
+  }
+  return Array.from(latestByCourse.values());
+}
+
+/**
+ * Builds attendance candidates from in-progress registered rows. Title is
+ * filled from the offered snapshot when available; IRAS attendance rows do not
+ * carry course titles or planned totals, so those stay explicit gaps.
+ */
+export function buildIrasAttendanceCandidates(bundle: IrasBridgeBundle): {
+  candidates: IrasAttendanceCandidate[];
+  skipped: number;
+} {
+  const titles = new Map<string, string>();
+  for (const section of bundle.offeredSections) {
+    if (section.courseName && !titles.has(section.courseId)) {
+      titles.set(section.courseId, section.courseName);
+    }
+  }
+
+  const candidates: IrasAttendanceCandidate[] = [];
+  let skipped = 0;
+
+  for (const row of selectCurrentRegisteredCourses(bundle)) {
+    if (row.held === null || row.attended === null || row.held <= 0) {
+      skipped += 1;
+      continue;
+    }
+    candidates.push({
+      courseId: row.courseId,
+      title: titles.get(row.courseId) ?? "",
+      held: row.held,
+      attended: Math.min(row.attended, row.held),
+      semester: row.semester,
+      section: row.section,
+      classTime: row.classTime,
+    });
+  }
+
+  return { candidates, skipped };
+}
+
+export function mergeIrasAttendance(
+  existing: AttendanceRecord[],
+  candidates: IrasAttendanceCandidate[],
+): { records: AttendanceRecord[]; added: number; updated: number } {
+  const records = existing.map((record) => ({ ...record }));
+  const indexByCode = new Map<string, number>();
+  records.forEach((record, index) => {
+    indexByCode.set(record.code.trim().toUpperCase(), index);
+  });
+
+  let added = 0;
+  let updated = 0;
+
+  for (const candidate of candidates) {
+    const key = candidate.courseId.trim().toUpperCase();
+    const existingIndex = indexByCode.get(key);
+    if (existingIndex !== undefined) {
+      const current = records[existingIndex];
+      records[existingIndex] = {
+        ...current,
+        title: current.title || candidate.title,
+        held: candidate.held,
+        attended: candidate.attended,
+        plannedTotal: Math.max(current.plannedTotal, candidate.held, 1),
+        source: "iras",
+      };
+      updated += 1;
+      continue;
+    }
+
+    const idPart = key.replace(/[^A-Z0-9]+/g, "-");
+    records.push({
+      id: `iras-att-${idPart}`,
+      code: candidate.courseId,
+      title: candidate.title || "Untitled course (add title yourself)",
+      held: candidate.held,
+      attended: candidate.attended,
+      plannedTotal: Math.max(candidate.held, 1),
+      source: "iras",
+    });
+    indexByCode.set(key, records.length - 1);
+    added += 1;
+  }
+
+  return { records, added, updated };
 }
 
 export type IrasBundleSummary = {

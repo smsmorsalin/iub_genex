@@ -119,14 +119,16 @@ export default function GradesPage() {
         description="A clean transcript grouped by degree requirement. Latest graded attempt counts; W and I are kept for history but ignored in CGPA."
         actions={
           <>
-            <button
-              type="button"
-              onClick={resetDemo}
-              disabled={!ready}
-              className="btn btn-secondary"
-            >
-              <RefreshCw className="h-4 w-4" /> Reset demo
-            </button>
+            {process.env.NODE_ENV !== "production" && (
+              <button
+                type="button"
+                onClick={resetDemo}
+                disabled={!ready}
+                className="btn btn-secondary"
+              >
+                <RefreshCw className="h-4 w-4" /> Reset demo
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setShowForm((value) => !value)}
@@ -359,7 +361,7 @@ export default function GradesPage() {
               No grade records yet
             </h2>
             <p className="mt-1 text-sm text-muted">
-              Add a course or reset the demo data to explore.
+              Add a course record to see your transcript and CGPA summary.
             </p>
           </div>
         </div>

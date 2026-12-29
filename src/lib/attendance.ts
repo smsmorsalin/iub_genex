@@ -5,6 +5,7 @@ export type AttendanceRecord = {
   held: number;
   attended: number;
   plannedTotal: number;
+  source?: "manual" | "iras";
 };
 
 export const ATTENDANCE_THRESHOLD = 0.6;

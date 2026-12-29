@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "IUB Genex Bridge (unofficial)",
-  "version": "0.2.0",
-  "description": "Hands whitelisted own-account IRAS planning data to IUB Genex. Unofficial; requires IUB IT permission before live use.",
+  "version": "0.3.0",
+  "description": "Fetches your own IRAS planning data on this PC (credentials never stored), or captures pages you open, and hands sanitized data to IUB Genex. Unofficial; use at your own risk.",
   "permissions": ["storage"],
   "host_permissions": [
     "https://iras.iub.edu.bd/*",

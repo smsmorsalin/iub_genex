@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   IRAS_BUNDLE_SOURCE,
   IRAS_BUNDLE_VERSION,
+  buildIrasAttendanceCandidates,
   irasBundleToSections,
+  mergeIrasAttendance,
   parseIrasBridgeBundle,
+  selectCurrentRegisteredCourses,
   summarizeIrasBundle,
   type IrasBridgeBundle,
 } from "./iras";
@@ -236,6 +239,149 @@ describe("summarizeIrasBundle", () => {
       catalogueRows: 1,
       advisors: ["Demo Advisor"],
       groups: ["Core Courses"],
+    });
+  });
+});
+
+const currentBundle = (): IrasBridgeBundle => ({
+  ...validBundle(),
+  registeredCourses: [
+    {
+      courseId: "CSE 201",
+      section: 1,
+      semester: "Spring 2027",
+      grade: "",
+      held: 12,
+      attended: 10,
+      classTime: "ST: 08:00-09:30",
+    },
+    {
+      courseId: "CSE 210",
+      section: 1,
+      semester: "Autumn 2026",
+      grade: "C+",
+      held: 14,
+      attended: 7,
+      classTime: "MW: 11:20-12:50",
+    },
+    {
+      courseId: "MAT 201",
+      section: 2,
+      semester: "Spring 2027",
+      grade: "",
+      held: 0,
+      attended: 0,
+      classTime: "SR: 10:00-11:30",
+    },
+    {
+      courseId: "PHY 101",
+      section: 1,
+      semester: "Spring 2027",
+      grade: "",
+      held: 8,
+      attended: 9,
+      classTime: "MW: 08:00-09:30",
+    },
+    {
+      courseId: "CSE 201",
+      section: 2,
+      semester: "Spring 2027",
+      grade: "",
+      held: 10,
+      attended: 6,
+      classTime: "MW: 08:00-09:30",
+    },
+    {
+      courseId: "ENG 101",
+      section: 1,
+      semester: "Spring 2027",
+      grade: "",
+      held: null,
+      attended: null,
+      classTime: "ST: 11:20-12:50",
+    },
+  ],
+});
+
+describe("selectCurrentRegisteredCourses", () => {
+  it("keeps blank-grade rows and the latest row per course", () => {
+    const current = selectCurrentRegisteredCourses(currentBundle());
+    expect(current.map((row) => row.courseId)).toEqual([
+      "CSE 201",
+      "MAT 201",
+      "PHY 101",
+      "ENG 101",
+    ]);
+    expect(current.find((row) => row.courseId === "CSE 201")).toMatchObject({
+      section: 2,
+      held: 10,
+      attended: 6,
+    });
+  });
+});
+
+describe("buildIrasAttendanceCandidates", () => {
+  it("maps in-progress rows, fills titles from offered sections, and reports gaps", () => {
+    const { candidates, skipped } = buildIrasAttendanceCandidates(currentBundle());
+    expect(skipped).toBe(2);
+    expect(candidates).toEqual([
+      {
+        courseId: "CSE 201",
+        title: "Data Structures",
+        held: 10,
+        attended: 6,
+        semester: "Spring 2027",
+        section: 2,
+        classTime: "MW: 08:00-09:30",
+      },
+      {
+        courseId: "PHY 101",
+        title: "",
+        held: 8,
+        attended: 8,
+        semester: "Spring 2027",
+        section: 1,
+        classTime: "MW: 08:00-09:30",
+      },
+    ]);
+  });
+});
+
+describe("mergeIrasAttendance", () => {
+  it("updates matching courses while preserving user titles and planned totals", () => {
+    const existing = [
+      {
+        id: "att-1",
+        code: "CSE 201",
+        title: "My own title",
+        held: 5,
+        attended: 5,
+        plannedTotal: 30,
+        source: "manual" as const,
+      },
+    ];
+    const { candidates } = buildIrasAttendanceCandidates(currentBundle());
+    const result = mergeIrasAttendance(existing, candidates);
+    expect(result.added).toBe(1);
+    expect(result.updated).toBe(1);
+    expect(result.records).toHaveLength(2);
+    expect(result.records[0]).toMatchObject({
+      id: "att-1",
+      code: "CSE 201",
+      title: "My own title",
+      held: 10,
+      attended: 6,
+      plannedTotal: 30,
+      source: "iras",
+    });
+    expect(result.records[1]).toMatchObject({
+      id: "iras-att-PHY-101",
+      code: "PHY 101",
+      title: "Untitled course (add title yourself)",
+      held: 8,
+      attended: 8,
+      plannedTotal: 8,
+      source: "iras",
     });
   });
 });

@@ -23,7 +23,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { OWNER_GITHUB_URL } from "@/lib/site";
+import { OWNER_PORTFOLIO_URL } from "@/lib/site";
 import { ThemeCycleButton, ThemeProvider } from "@/components/theme";
 
 type NavItem = {
@@ -112,18 +112,18 @@ function SidebarFooter() {
           <ShieldCheck className="h-4 w-4" />
         </span>
         <div>
-          <p className="text-xs font-semibold text-ink">Local-first demo</p>
+          <p className="text-xs font-semibold text-ink">Local-first workspace</p>
           <p className="mt-0.5 text-[11px] leading-4 text-muted">
-            Sample data stays in this browser. No IRAS connection, no account.
+            Your data stays in this browser. No account or server sync.
           </p>
         </div>
       </div>
       <div className="flex items-center justify-between gap-2 px-1">
         <a
-          href={OWNER_GITHUB_URL}
+          href={OWNER_PORTFOLIO_URL}
           target="_blank"
           rel="noopener noreferrer"
-          title="Open S. M. S. Morsalin's GitHub profile"
+          title="Open S. M. S. Morsalin's portfolio"
           className="focus-ring rounded-md text-[11px] font-medium text-muted underline-offset-2 transition hover:text-brand hover:underline"
         >
           Created by S. M. S. Morsalin
@@ -261,17 +261,17 @@ export function AppShell({ children }: { children: ReactNode }) {
               <p>
                 Created by{" "}
                 <a
-                  href={OWNER_GITHUB_URL}
+                  href={OWNER_PORTFOLIO_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title="Open S. M. S. Morsalin's GitHub profile"
+                  title="Open S. M. S. Morsalin's portfolio"
                   className="focus-ring rounded font-medium text-ink-2 underline-offset-2 transition hover:text-brand hover:underline"
                 >
                   S. M. S. Morsalin
                 </a>
                 . Unofficial, not affiliated with IUB.
               </p>
-              <p>Sample data only · Stored on this device</p>
+              <p>Stored on this device · No account</p>
             </footer>
           </main>
         </div>

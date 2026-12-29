@@ -116,9 +116,11 @@ export default function CgpaPage() {
         description="Transparent, deterministic math. Add new courses or a retake and see the exact result immediately. Unofficial — verify the grade scale against the current IUB Green Book."
         actions={
           <>
-            <button type="button" onClick={loadDemo} className="btn btn-secondary">
-              <RotateCcw className="h-4 w-4" /> Load demo
-            </button>
+            {process.env.NODE_ENV !== "production" && (
+              <button type="button" onClick={loadDemo} className="btn btn-secondary">
+                <RotateCcw className="h-4 w-4" /> Load demo
+              </button>
+            )}
             <button
               type="button"
               onClick={useMyGrades}
@@ -386,7 +388,7 @@ export default function CgpaPage() {
               <div>
                 <p className="text-sm font-medium text-muted">Saved transcript</p>
                 <p className="mt-0.5 text-2xl font-semibold tracking-tight text-ink">
-                  {myCgpa.toFixed(2)}
+                  {myCredits > 0 ? myCgpa.toFixed(2) : "—"}
                 </p>
               </div>
               <span className="badge badge-success">

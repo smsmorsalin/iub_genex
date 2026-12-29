@@ -166,7 +166,7 @@ export default function PortalPage() {
   function clearEverything() {
     if (
       !window.confirm(
-        "Clear ALL local data on this device — grades, attendance, calculator rows, and feedback — and restore the demo workspace?",
+      "Clear ALL local data on this device — grades, attendance, calculator rows, feedback, and saved IRAS import? This cannot be undone.",
       )
     ) {
       return;
@@ -486,38 +486,40 @@ export default function PortalPage() {
 
       {/* Maintenance */}
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-        <section className="card animate-in p-5 sm:p-6">
-          <div className="flex items-center gap-2.5">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-soft text-brand">
-              <RefreshCw className="h-[18px] w-[18px]" />
-            </span>
-            <div>
-              <p className="eyebrow">Workspace</p>
-              <h2 className="text-base font-semibold tracking-tight text-ink">
-                Restore demo data
-              </h2>
+        {process.env.NODE_ENV !== "production" && (
+          <section className="card animate-in p-5 sm:p-6">
+            <div className="flex items-center gap-2.5">
+              <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-soft text-brand">
+                <RefreshCw className="h-[18px] w-[18px]" />
+              </span>
+              <div>
+                <p className="eyebrow">Workspace</p>
+                <h2 className="text-base font-semibold tracking-tight text-ink">
+                  Restore demo data
+                </h2>
+              </div>
             </div>
-          </div>
-          <p className="mt-3 text-xs leading-5 text-muted">
-            Resets grades, attendance, and CGPA calculator rows to the built-in
-            fictional demo records. Your feedback inbox is kept.
-          </p>
-          <button
-            type="button"
-            onClick={restoreDemo}
-            className="btn btn-secondary mt-4"
-          >
-            <RefreshCw className="h-4 w-4" /> Restore demo data
-          </button>
-          {notice && (
-            <p
-              role="status"
-              className="mt-3 rounded-xl border border-[color-mix(in_srgb,var(--success)_25%,transparent)] bg-[color-mix(in_srgb,var(--success)_8%,transparent)] px-3 py-2 text-[11px] leading-5 text-ink-2"
-            >
-              {notice}
+            <p className="mt-3 text-xs leading-5 text-muted">
+              Resets grades, attendance, and CGPA calculator rows to the
+              built-in fictional demo records. Your feedback inbox is kept.
             </p>
-          )}
-        </section>
+            <button
+              type="button"
+              onClick={restoreDemo}
+              className="btn btn-secondary mt-4"
+            >
+              <RefreshCw className="h-4 w-4" /> Restore demo data
+            </button>
+            {notice && (
+              <p
+                role="status"
+                className="mt-3 rounded-xl border border-[color-mix(in_srgb,var(--success)_25%,transparent)] bg-[color-mix(in_srgb,var(--success)_8%,transparent)] px-3 py-2 text-[11px] leading-5 text-ink-2"
+              >
+                {notice}
+              </p>
+            )}
+          </section>
+        )}
 
         <section className="card animate-in p-5 sm:p-6">
           <div className="flex items-center gap-2.5">
@@ -533,8 +535,8 @@ export default function PortalPage() {
           </div>
           <p className="mt-3 text-xs leading-5 text-muted">
             Removes grades, attendance, calculator rows, and all feedback from
-            this browser, then restores the demo workspace. Theme preference is
-            kept.
+            this browser. Theme preference is kept. This does not affect data
+            on other devices.
           </p>
           <button
             type="button"

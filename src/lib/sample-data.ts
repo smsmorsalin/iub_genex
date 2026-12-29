@@ -5,7 +5,7 @@ import type { CgpaRow, CourseRecord } from "./grades";
  * Fictional demo data only. No real student, grade, or IUB record is used.
  * Stored locally in the browser; nothing is sent anywhere.
  */
-export const DEFAULT_COURSES: CourseRecord[] = [
+const DEMO_COURSES: CourseRecord[] = [
   {
     id: "demo-1",
     code: "CSE 101",
@@ -98,7 +98,7 @@ export const DEFAULT_COURSES: CourseRecord[] = [
   },
 ];
 
-export const DEFAULT_ATTENDANCE: AttendanceRecord[] = [
+const DEMO_ATTENDANCE: AttendanceRecord[] = [
   {
     id: "att-1",
     code: "CSE 201",
@@ -133,7 +133,7 @@ export const DEFAULT_ATTENDANCE: AttendanceRecord[] = [
   },
 ];
 
-export const DEFAULT_CALC_ROWS: CgpaRow[] = [
+const DEMO_CALC_ROWS: CgpaRow[] = [
   {
     id: "calc-1",
     label: "Course 1",
@@ -149,3 +149,10 @@ export const DEFAULT_CALC_ROWS: CgpaRow[] = [
     oldGrade: "",
   },
 ];
+
+export const DEFAULT_COURSES: CourseRecord[] =
+  process.env.NODE_ENV === "production" ? [] : DEMO_COURSES;
+export const DEFAULT_ATTENDANCE: AttendanceRecord[] =
+  process.env.NODE_ENV === "production" ? [] : DEMO_ATTENDANCE;
+export const DEFAULT_CALC_ROWS: CgpaRow[] =
+  process.env.NODE_ENV === "production" ? [] : DEMO_CALC_ROWS;

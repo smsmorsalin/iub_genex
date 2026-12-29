@@ -1,0 +1,62 @@
+import { createDecipheriv } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import {
+  IRAS_API_BASE,
+  buildIrasEndpoints,
+  encryptIrasPassword,
+  extractAccessToken,
+  extractStudentId,
+  normalizeUsername,
+} from "./sync.mjs";
+
+describe("local direct-sync helpers", () => {
+  it("encrypts a password in the AES-128-CBC base64 shape IRAS expects", async () => {
+    const encrypted = await encryptIrasPassword("demo-password");
+    expect(encrypted).toMatch(/^[A-Za-z0-9+/]+=*$/);
+
+    const decipher = createDecipheriv(
+      "aes-128-cbc",
+      Buffer.from("rW7aT6RZoP3hjtz0"),
+      Buffer.from("V3k6oMP7C8Jt3E4z"),
+    );
+    const decrypted = Buffer.concat([
+      decipher.update(Buffer.from(encrypted, "base64")),
+      decipher.final(),
+    ]).toString("utf8");
+    expect(decrypted).toBe("demo-password");
+  });
+
+  it("extracts only a valid access token and drops other fields", () => {
+    expect(
+      extractAccessToken({
+        data: [{ access_token: "demo-token", refresh_token: "do-not-keep" }],
+        message: "Success",
+      }),
+    ).toBe("demo-token");
+    expect(extractAccessToken({ data: [{ access_token: "" }] })).toBeNull();
+    expect(extractAccessToken({ message: "EPF" })).toBeNull();
+    expect(extractAccessToken({ data: [{ access_token: "x".repeat(5000) }] })).toBeNull();
+  });
+
+  it("extracts only a safe student ID from a profile response", () => {
+    expect(extractStudentId({ data: [{ userId: 2211234, fullName: "Demo" }] })).toBe("2211234");
+    expect(extractStudentId({ data: { userId: "2211234" } })).toBe("2211234");
+    expect(extractStudentId({ data: [{ userId: "../other/student" }] })).toBeNull();
+    expect(extractStudentId({ data: [{ fullName: "No ID" }] })).toBeNull();
+  });
+
+  it("builds fixed IRAS endpoints with an encoded student ID", () => {
+    const endpoints = buildIrasEndpoints("2211234");
+    expect(endpoints).toEqual({
+      offeredCourses: `${IRAS_API_BASE}/api/v1/registration/2211234/all-offer-courses`,
+      registeredCourses: `${IRAS_API_BASE}/api/v1/registration/student-registered-courses/2211234/all`,
+      catalogue: `${IRAS_API_BASE}/api/v1/registration/student-catelogue-requirment/2211234`,
+    });
+    expect(() => buildIrasEndpoints("../2211234")).toThrow();
+  });
+
+  it("normalizes usernames without keeping surrounding whitespace", () => {
+    expect(normalizeUsername(" 2211234 ")).toBe("2211234");
+    expect(normalizeUsername(null)).toBe("");
+  });
+});

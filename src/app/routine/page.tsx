@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
   CalendarDays,
@@ -21,8 +22,8 @@ import {
   type Section,
 } from "@/lib/routine";
 import {
+  DEFAULT_SECTIONS,
   DEFAULT_SELECTED_COURSES,
-  DEMO_SECTIONS,
 } from "@/lib/routine-data";
 import {
   irasBundleToSections,
@@ -94,7 +95,7 @@ export default function RoutinePage() {
   }, [storedReady, storedBundle]);
 
   const allSections = useMemo(
-    () => (importedBundle ? irasBundleToSections(importedBundle) : DEMO_SECTIONS),
+    () => (importedBundle ? irasBundleToSections(importedBundle) : DEFAULT_SECTIONS),
     [importedBundle],
   );
 
@@ -214,7 +215,9 @@ export default function RoutinePage() {
         description={
           importedBundle
             ? "Pick courses and generate clash-free weekly grids from your saved IRAS import. Times use the observed day codes: Sat–Thu, with R = Thursday."
-            : "Pick courses and generate clash-free weekly grids from the demo catalog. Times use the observed day codes: Sat–Thu, with R = Thursday."
+            : DEFAULT_SECTIONS.length > 0
+              ? "Pick courses and generate clash-free weekly grids from the demo catalog. Times use the observed day codes: Sat–Thu, with R = Thursday."
+              : "Import your current offered sections from IRAS to build a clash-free routine. You can upload a bridge JSON file if you do not have the browser extension."
         }
         actions={
           <>
@@ -222,7 +225,9 @@ export default function RoutinePage() {
               <Sparkles className="h-3 w-3" />{" "}
               {importedBundle
                 ? `IRAS import · ${formatCapturedDate(importedBundle.capturedAt)}`
-                : "Fictional demo sections"}
+                : DEFAULT_SECTIONS.length > 0
+                  ? "Fictional demo sections"
+                  : "No IRAS sections imported"}
             </span>
             <button
               type="button"
@@ -234,6 +239,18 @@ export default function RoutinePage() {
           </>
         }
       />
+
+      {!importedBundle && DEFAULT_SECTIONS.length === 0 && (
+        <section className="card-soft mb-5 flex flex-wrap items-center justify-between gap-3 p-4">
+          <p className="text-xs leading-5 text-ink-2">
+            No live sections are saved in this browser yet. Import your own
+            IRAS snapshot to populate the routine builder.
+          </p>
+          <Link href="/import" className="btn btn-secondary px-3 py-2 text-xs">
+            Open IRAS import
+          </Link>
+        </section>
+      )}
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[330px_minmax(0,1fr)]">
         {/* Left controls */}
@@ -374,11 +391,14 @@ export default function RoutinePage() {
               <div>
                 <CalendarDays className="mx-auto mb-3 h-8 w-8 text-muted" />
                 <h2 className="text-base font-semibold text-ink">
-                  Pick at least one course
+                  {catalog.length === 0
+                    ? "No course sections available"
+                    : "Pick at least one course"}
                 </h2>
                 <p className="mt-1 max-w-sm text-sm text-muted">
-                  Select courses on the left to generate clash-free routine
-                  options instantly.
+                  {catalog.length === 0
+                    ? "Import your current offered sections from IRAS first."
+                    : "Select courses on the left to generate clash-free routine options instantly."}
                 </p>
               </div>
             </section>

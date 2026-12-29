@@ -66,6 +66,57 @@ h1 {
   margin: 10px 0 0;
 }
 
+.sync {
+  margin-top: 14px;
+  border: 1px solid #1f2f4d;
+  border-radius: 14px;
+  background: #0f192d;
+  padding: 12px;
+}
+
+.sync h2 {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: -0.01em;
+}
+
+.sync .hint {
+  margin-top: 6px;
+}
+
+#sync-form {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+#sync-form label {
+  color: #b9c9e3;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+#sync-form input {
+  width: 100%;
+  border: 1px solid #26385c;
+  border-radius: 9px;
+  background: #0b1120;
+  color: #e5edf8;
+  font: inherit;
+  font-size: 12px;
+  padding: 8px 10px;
+}
+
+#sync-form input:focus-visible {
+  border-color: #3aa9e8;
+  outline: 2px solid rgba(58, 169, 232, 0.28);
+  outline-offset: 1px;
+}
+
+#sync-form button {
+  margin-top: 4px;
+}
+
 .rows {
   display: grid;
   gap: 2px;

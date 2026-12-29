@@ -8,6 +8,12 @@ const exportButton = document.getElementById("export");
 const clearButton = document.getElementById("clear");
 const status = document.getElementById("status");
 
+const syncForm = document.getElementById("sync-form");
+const usernameInput = document.getElementById("username");
+const passwordInput = document.getElementById("password");
+const syncButton = document.getElementById("sync");
+const syncStatus = document.getElementById("sync-status");
+
 function formatTime(iso) {
   if (!iso) return "Not captured yet";
   const date = new Date(iso);
@@ -21,6 +27,18 @@ function formatTime(iso) {
 function setStatus(message, success = false) {
   status.textContent = message;
   status.classList.toggle("success", success);
+}
+
+function setSyncStatus(message, state = "idle") {
+  syncStatus.textContent = message;
+  syncStatus.classList.toggle("success", state === "success");
+}
+
+function setSyncing(running) {
+  syncButton.disabled = running;
+  usernameInput.disabled = running;
+  passwordInput.disabled = running;
+  syncButton.textContent = running ? "Syncing from IRAS…" : "Sync from IRAS";
 }
 
 async function refresh() {
@@ -48,6 +66,76 @@ async function refresh() {
     setStatus("Open this popup from the installed extension.");
   }
 }
+
+chrome.runtime.onMessage.addListener((message) => {
+  if (message?.type === "syncProgress" && typeof message.stage === "string") {
+    setSyncStatus(message.stage);
+  }
+});
+
+syncForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (syncButton.disabled) return;
+
+  const username = usernameInput.value.trim();
+  let password = passwordInput.value;
+  passwordInput.value = "";
+  if (!username) {
+    setSyncStatus("Enter your IRAS Student ID or username.");
+    usernameInput.focus();
+    return;
+  }
+  if (!password) {
+    setSyncStatus("Enter your IRAS password.");
+    passwordInput.focus();
+    return;
+  }
+
+  setStatus("");
+  setSyncing(true);
+  setSyncStatus("Signing in to IRAS directly from this PC…");
+
+  try {
+    const request = chrome.runtime.sendMessage({
+      type: "directSync",
+      username,
+      password,
+    });
+    password = "";
+    const response = await request;
+
+    if (!response?.ok) {
+      setSyncStatus(response?.error ?? "IRAS sync failed.");
+      return;
+    }
+
+    const counts = response.counts ?? {};
+    const errors = Array.isArray(response.errors) ? response.errors : [];
+    const summary = [
+      `${counts.offeredCourses ?? 0} offered sections`,
+      `${counts.registeredCourses ?? 0} registered courses`,
+      `${counts.catalogue ?? 0} catalogue rows`,
+    ].join(" · ");
+
+    if (errors.length > 0) {
+      setSyncStatus(`Synced with warnings: ${summary}. ${errors.join(" ")}`);
+    } else {
+      setSyncStatus(
+        `Synced: ${summary}. Open IUB Genex → IRAS import if it is not already open; an open import page updates automatically.`,
+        "success",
+      );
+    }
+    await refresh();
+  } catch {
+    setSyncStatus(
+      "Could not reach the extension service worker. Reopen the popup and try again.",
+    );
+  } finally {
+    password = "";
+    passwordInput.value = "";
+    setSyncing(false);
+  }
+});
 
 exportButton.addEventListener("click", async () => {
   try {

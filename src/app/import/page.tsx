@@ -77,6 +77,43 @@ export default function IrasImportPage() {
         ? crypto.randomUUID()
         : `req-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
+    function applyBridgeBundle(bundle: unknown, automatic: boolean) {
+      const result = parseIrasBridgeBundle(bundle);
+      if (!result.ok) {
+        setErrors(result.errors);
+        return;
+      }
+
+      const summaryResult = summarizeIrasBundle(result.bundle);
+      if (
+        summaryResult.offeredSections +
+          summaryResult.registeredCourses +
+          summaryResult.catalogueRows ===
+        0
+      ) {
+        setBridgeMessage(
+          "The bridge is connected, but its snapshot is empty. Use Direct sync in the extension popup or open the relevant IRAS pages first.",
+        );
+        return;
+      }
+
+      setStoredBundle(result.bundle);
+      setPending(null);
+      setErrors([]);
+      setWarnings(result.warnings);
+      setFileName(
+        automatic
+          ? "IUB Genex Bridge (automatic)"
+          : "IUB Genex Bridge (live update)",
+      );
+      setBridgeMessage("");
+      setNotice(
+        `${automatic ? "Imported" : "Updated"} automatically from IUB Genex Bridge (captured ${formatCaptured(
+          result.bundle.capturedAt,
+        )}). The Routine builder now uses these offered sections.`,
+      );
+    }
+
     function handleBridgeMessage(event: MessageEvent) {
       if (event.source !== window || event.origin !== window.location.origin) {
         return;
@@ -92,19 +129,24 @@ export default function IrasImportPage() {
             error?: string;
           }
         | null;
-      if (
-        !data ||
-        data.source !== "iub-genex-bridge" ||
-        data.type !== "iras-bridge-response" ||
-        data.requestId !== requestId
-      ) {
+      if (!data || data.source !== "iub-genex-bridge") return;
+
+      const isResponse =
+        data.type === "iras-bridge-response" && data.requestId === requestId;
+      const isUpdate = data.type === "iras-bridge-update";
+      if (!isResponse && !isUpdate) return;
+
+      setBridgeStatus("connected");
+
+      if (isUpdate) {
+        if (data.ok && data.bundle) {
+          applyBridgeBundle(data.bundle, false);
+        }
         return;
       }
 
       settled = true;
       window.clearTimeout(timer);
-      window.removeEventListener("message", handleBridgeMessage);
-      setBridgeStatus("connected");
 
       if (!data.ok || !data.bundle) {
         if (data.empty) {
@@ -120,36 +162,7 @@ export default function IrasImportPage() {
         return;
       }
 
-      const result = parseIrasBridgeBundle(data.bundle);
-      if (!result.ok) {
-        setErrors(result.errors);
-        return;
-      }
-
-      const summaryResult = summarizeIrasBundle(result.bundle);
-      if (
-        summaryResult.offeredSections +
-          summaryResult.registeredCourses +
-          summaryResult.catalogueRows ===
-        0
-      ) {
-        setBridgeMessage(
-          "The bridge is connected, but its snapshot is empty. Open the relevant IRAS pages first.",
-        );
-        return;
-      }
-
-      setStoredBundle(result.bundle);
-      setPending(null);
-      setErrors([]);
-      setWarnings(result.warnings);
-      setFileName("IUB Genex Bridge (automatic)");
-      setBridgeMessage("");
-      setNotice(
-        `Imported automatically from IUB Genex Bridge (captured ${formatCaptured(
-          result.bundle.capturedAt,
-        )}). The Routine builder now uses these offered sections.`,
-      );
+      applyBridgeBundle(data.bundle, true);
     }
 
     window.addEventListener("message", handleBridgeMessage);
@@ -164,7 +177,6 @@ export default function IrasImportPage() {
 
     timer = window.setTimeout(() => {
       if (settled) return;
-      window.removeEventListener("message", handleBridgeMessage);
       setBridgeStatus("unavailable");
     }, 1200);
 
@@ -267,7 +279,7 @@ export default function IrasImportPage() {
       <PageHeader
         eyebrow="Live data bridge"
         title="IRAS import"
-        description="With the IUB Genex Bridge extension installed, captured planning data transfers here automatically. You can also upload an exported JSON file. Everything stays in this browser; IUB Genex never logs in to IRAS or asks for your password."
+        description="With the optional IUB Genex Bridge extension, your own IRAS planning data can sync directly from this PC or be captured from IRAS pages you open yourself, then transfer here automatically. You can also upload an exported JSON file. The IUB Genex web app never receives your IRAS password, and snapshots stay in this browser."
         actions={
           <span className="badge badge-brand">
             <ShieldCheck className="h-3 w-3" /> Read-only bridge
@@ -279,11 +291,14 @@ export default function IrasImportPage() {
         <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
         <p className="text-[11px] leading-5 text-ink-2">
           <span className="font-semibold text-ink">
-            Use live IRAS data only after IUB IT approves the integration.
+            Unofficial, own-account helper — use at your own risk.
           </span>{" "}
-          The bridge is an unofficial, own-account helper. It reads only
-          responses IRAS has already loaded for the logged-in student — no
-          passwords, cookies, tokens, or other students&apos; data.
+          IUB Genex is not affiliated with or endorsed by IUB; confirm IUB IT
+          rules before live use. Direct sync runs only from the extension popup
+          on your PC: your Student ID and password go straight to
+          iras.iub.edu.bd over HTTPS, stay in memory for that request, and are
+          never stored, logged, or sent to any IUB Genex server. The page-hook
+          mode still reads only responses IRAS already loaded for you.
         </p>
       </div>
 
@@ -304,10 +319,12 @@ export default function IrasImportPage() {
 
             <ol className="mt-4 space-y-2 text-xs leading-5 text-ink-2">
               {[
-                "Install the IUB Genex Bridge extension from the extension/ folder in the repository.",
-                "Log in to IRAS normally, then open Offered Courses, Registration, and Catalogue pages so IRAS loads them.",
-                "Open this IRAS import page in the same browser. With the extension installed, the newest sanitized snapshot is picked up and saved automatically.",
-                "Fallback: open the extension popup, click Export bridge JSON, then upload that file below.",
+                "Install the unofficial IUB Genex Bridge extension once in Chrome/Edge. Store release is still planned; for the current dev preview, load the extension/ folder once via chrome://extensions → Load unpacked.",
+                "Open this IRAS import page in the same browser and keep it open — it updates itself when sync finishes.",
+                "Direct sync: open the extension popup, enter your own IRAS Student ID and password, and click Sync from IRAS. Credentials stay in extension memory on this PC and are sent only to iras.iub.edu.bd. Keep the popup open; offered courses can take 1–2 minutes.",
+                "Or capture pages yourself: log in to IRAS normally, then open Offered Courses, Registration, and Catalogue pages so IRAS loads them.",
+                "Fallback: in the extension popup click Export bridge JSON, then upload that file below.",
+                "On iPhone or iPad, the Chromium bridge extension does not run in this browser flow. Upload a bridge JSON file transferred from a supported desktop browser; import stays in this browser and does not connect to IRAS.",
               ].map((step, index) => (
                 <li key={step} className="flex items-start gap-2.5">
                   <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-surface-2 text-[10px] font-semibold text-muted">
@@ -333,7 +350,7 @@ export default function IrasImportPage() {
                 (bridgeMessage ||
                   "Connected to IUB Genex Bridge. Captured data was received automatically.")}
               {bridgeStatus === "unavailable" &&
-                "Bridge extension not detected in this browser. Upload a bridge JSON file below, or install the extension from extension/."}
+                "Bridge extension not detected in this browser. Upload a bridge JSON file below, or install the extension from extension/ on a supported desktop browser."}
             </p>
 
             <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -437,12 +454,12 @@ export default function IrasImportPage() {
                 <StatTile
                   label="Registered courses"
                   value={summary.registeredCourses}
-                  hint="Saved for later"
+                  hint="Attendance + preview"
                 />
                 <StatTile
                   label="Catalogue rows"
                   value={summary.catalogueRows}
-                  hint="Groups + advisor"
+                  hint="Advisor + groups"
                 />
               </div>
 
@@ -490,6 +507,86 @@ export default function IrasImportPage() {
                     <p className="mt-2 text-[11px] text-muted">
                       Showing 6 of {shown.offeredSections.length} offered
                       sections. All are included when you save.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {shown.registeredCourses.length > 0 && (
+                <div className="mt-5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
+                    Registered courses preview
+                  </h3>
+                  <ul className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                    {shown.registeredCourses.slice(0, 6).map((course, index) => (
+                      <li
+                        key={`${course.courseId}-${course.semester}-${index}`}
+                        className="card-soft px-3.5 py-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] font-bold text-brand">
+                            {course.courseId}
+                          </span>
+                          <span className="text-[10px] text-muted">
+                            {course.grade ? `Grade ${course.grade}` : "In progress"}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs font-medium text-ink">
+                          {course.semester || "Semester unknown"}
+                          {course.section !== null ? ` · Sec ${course.section}` : ""}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-muted">
+                          {course.held !== null && course.attended !== null
+                            ? `${course.attended} / ${course.held} classes`
+                            : "No attendance counts"}
+                          {course.classTime ? ` · ${course.classTime}` : ""}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                  {shown.registeredCourses.length > 6 && (
+                    <p className="mt-2 text-[11px] text-muted">
+                      Showing 6 of {shown.registeredCourses.length} registered
+                      courses. All are included when you save.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {shown.catalogue.length > 0 && (
+                <div className="mt-5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
+                    Catalogue preview
+                  </h3>
+                  <ul className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                    {shown.catalogue.slice(0, 6).map((row, index) => (
+                      <li
+                        key={`${row.groupName}-${row.courseType}-${index}`}
+                        className="card-soft px-3.5 py-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-xs font-semibold text-ink">
+                            {row.groupName || "Unnamed group"}
+                          </span>
+                          <span className="shrink-0 text-[10px] text-muted">
+                            {row.courseType || "Type unknown"}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] text-muted">
+                          Advisor: {row.advisorName || "Not listed"}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-muted">
+                          Earned {row.creditsEarned || "—"} · Done{" "}
+                          {row.doneCredit || "—"} · Range{" "}
+                          {row.minRequirement || "—"}–{row.maxRequirement || "—"}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                  {shown.catalogue.length > 6 && (
+                    <p className="mt-2 text-[11px] text-muted">
+                      Showing 6 of {shown.catalogue.length} catalogue rows. All
+                      are included when you save.
                     </p>
                   )}
                 </div>
@@ -567,10 +664,11 @@ export default function IrasImportPage() {
 
               {!pending && (
                 <p className="mt-3 text-[11px] leading-5 text-muted">
-                  Offered sections feed the Routine builder now. Registered
-                  courses and catalogue rows are stored here for the upcoming
-                  Attendance, Grades, and Advisor wiring; those pages still use
-                  their own local records until then.
+                  Offered sections feed the Routine builder; in-progress
+                  registered courses can be imported into Attendance; catalogue
+                  rows appear on the Advisor page. Grades/CGPA still rely on
+                  your manual records because the snapshot has no per-course
+                  title, credit, or requirement-group mapping.
                 </p>
               )}
             </section>
@@ -595,7 +693,8 @@ export default function IrasImportPage() {
                 "Offered sections: course code/title, credits, section, time, seats, faculty, semester.",
                 "Registered courses: course code, section, semester, grade, class/attendance counts, class time.",
                 "Catalogue: requirement group, course type, advisor name, credit totals.",
-                "Dropped on purpose: passwords, cookies, tokens, student IDs, NID, family, address, income, CGPA, admission codes, and internal catalog IDs.",
+                "Direct sync on this PC: Student ID and password are used in extension memory for one IRAS login request only; the IRAS token stays in extension memory and is dropped when sync ends.",
+                "Not saved or sent to IUB Genex: passwords, cookies, tokens, student IDs, NID, family, address, income, CGPA, admission codes, and internal catalog IDs.",
               ].map((point) => (
                 <li
                   key={point}

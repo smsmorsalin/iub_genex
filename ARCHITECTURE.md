@@ -99,7 +99,7 @@ Store a source URL and a last-verified date for policy and campus facts. Expired
 - **Authentication is not authorization.** Check ownership and role permissions on every server-side read and write.
 - If PostgreSQL row-level security is used, apply least-privilege policies and test cross-account access with separate accounts. Keep server authorization checks as well.
 - Use an approved identity provider if available. Otherwise, make the verification policy clear; an email-domain check must not be presented as IUB-provided authentication.
-- Collect only fields the feature needs. Never request or store IRAS passwords, cookies, or tokens; avoid NID, family, address, income, and payment data.
+- Collect only fields the feature needs. The web app and any server must never request, store, or proxy IRAS passwords, cookies, or tokens; avoid NID, family, address, income, and payment data. Only the optional local browser extension may use a user's own IRAS credentials/token in memory for a user-initiated direct sync, never persisting them and never sending them anywhere except `iras.iub.edu.bd` (see `IRAS_BRIDGE.md`).
 - Validate inputs at boundaries, use parameterized database operations, encode output, protect state-changing requests, limit uploads, and apply per-account and per-IP abuse limits appropriate to the feature.
 - Store secrets only in managed server-side secret storage. Do not expose them in browser bundles, logs, source control, or prompts to AI providers.
 - Require TLS in transit and correctly configured encryption at rest. Restrict administrative access and use multifactor authentication for privileged accounts where supported.

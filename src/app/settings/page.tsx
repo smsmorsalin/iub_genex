@@ -12,15 +12,15 @@ import { DEFAULT_ATTENDANCE, DEFAULT_COURSES } from "@/lib/sample-data";
 import type { AttendanceRecord } from "@/lib/attendance";
 import type { CourseRecord } from "@/lib/grades";
 import type { FeedbackEntry } from "@/lib/feedback";
-import { OWNER_GITHUB_URL } from "@/lib/site";
+import { OWNER_PORTFOLIO_URL } from "@/lib/site";
 
 const PRIVACY_POINTS = [
-  "Never ask for or store IRAS passwords, cookies, or tokens.",
+  "The IUB Genex web app never receives IRAS passwords, cookies, or tokens. The optional local extension can sign in to IRAS for your own account from its popup; credentials and tokens stay in extension memory only for that request, are never stored or logged, and go only to iras.iub.edu.bd.",
   "Never fetch another student's data.",
   "Do not collect NID, family, address, income, or payment data.",
   "Use made-up data in code, tests, demos, and Git.",
   "CGPA and other academic math stays deterministic, never AI-generated.",
-  "No IRAS integration without IUB permission.",
+  "Unofficial and unapproved by IUB: live IRAS sync is at your own risk. Written IUB IT permission was requested but not received.",
 ];
 
 export default function SettingsPage() {
@@ -63,7 +63,7 @@ export default function SettingsPage() {
       <PageHeader
         eyebrow="Preferences"
         title="Settings"
-        description="Appearance, local data controls, and the privacy rules this prototype is built around."
+        description="Appearance, local data controls, and privacy information."
       />
 
       <div className="grid items-start gap-5 lg:grid-cols-2">
@@ -100,7 +100,7 @@ export default function SettingsPage() {
               onClick={() => {
                 if (
                   window.confirm(
-                    "Clear saved grades, attendance, calculator, feedback, and IRAS import data on this device? This resets to demo data.",
+                    "Clear saved grades, attendance, calculator, feedback, and IRAS import data from this device? This cannot be undone.",
                   )
                 ) {
                   resetData();
@@ -113,8 +113,9 @@ export default function SettingsPage() {
           </div>
           <p className="mt-3 flex items-start gap-2 text-[11px] leading-5 text-muted">
             <RotateCcw className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            Clearing data restores the built-in fictional demo records. Theme
-            preference is kept.
+            Clearing data removes this app&apos;s saved records from this
+            browser. Theme preference is kept. This does not clear data from
+            other devices.
           </p>
         </section>
 
@@ -151,7 +152,7 @@ export default function SettingsPage() {
           <p className="mt-2 max-w-3xl text-xs leading-5 text-muted">
             Created by{" "}
             <a
-              href={OWNER_GITHUB_URL}
+              href={OWNER_PORTFOLIO_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="focus-ring rounded font-semibold text-ink underline-offset-2 transition hover:text-brand hover:underline"
@@ -159,17 +160,17 @@ export default function SettingsPage() {
               S. M. S. Morsalin
             </a>
             . Unofficial student project, not affiliated with or endorsed by
-            Independent University, Bangladesh. This prototype uses fictional
-            demo data and local browser storage; no IRAS or university system is
-            accessed.
+            Independent University, Bangladesh. The app stores user-entered or
+            imported data in local browser storage; it does not fetch from IRAS
+            directly.
           </p>
           <a
-            href={OWNER_GITHUB_URL}
+            href={OWNER_PORTFOLIO_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="btn btn-secondary mt-4 px-3 py-2 text-xs"
           >
-            GitHub profile
+            Portfolio
           </a>
         </section>
       </div>

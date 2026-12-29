@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
 import {
   Check,
   ClipboardCheck,
+  Download,
   Minus,
   Plus,
   Printer,
@@ -22,6 +24,12 @@ import {
   overallAttendancePercent,
   type AttendanceRecord,
 } from "@/lib/attendance";
+import {
+  buildIrasAttendanceCandidates,
+  mergeIrasAttendance,
+  parseIrasBridgeBundle,
+  type IrasBridgeBundle,
+} from "@/lib/iras";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
 
 const STATUS_STYLES = {
@@ -60,13 +68,35 @@ export default function AttendancePage() {
     ? storedRecords
     : DEFAULT_ATTENDANCE;
 
+  const [storedBundle, , bundleReady] = useStoredState<IrasBridgeBundle | null>(
+    STORAGE_KEYS.irasBundle,
+    null,
+  );
+  const [importNotice, setImportNotice] = useState("");
   const [code, setCode] = useState("");
   const [title, setTitle] = useState("");
   const [planned, setPlanned] = useState("30");
   const [formError, setFormError] = useState("");
 
+  const irasImportable = useMemo(() => {
+    if (!bundleReady || !storedBundle) return null;
+    const parsed = parseIrasBridgeBundle(storedBundle);
+    if (!parsed.ok) return null;
+    const result = buildIrasAttendanceCandidates(parsed.bundle);
+    return result.candidates.length > 0 ? result : null;
+  }, [bundleReady, storedBundle]);
+
   const overall = overallAttendancePercent(records);
   const overallStatus = attendanceStatus(overall);
+
+  function importFromIras() {
+    if (!irasImportable) return;
+    const merged = mergeIrasAttendance(records, irasImportable.candidates);
+    setRecords(merged.records);
+    setImportNotice(
+      `Imported from your IRAS snapshot: updated ${merged.updated} and added ${merged.added} in-progress course${merged.added === 1 ? "" : "s"}. Counts are unofficial IRAS class/attend values; planned totals default to classes held so far — set each planned total yourself.`,
+    );
+  }
 
   function updateRecord(id: string, patch: Partial<AttendanceRecord>) {
     setRecords((current) =>
@@ -147,17 +177,60 @@ export default function AttendancePage() {
             >
               <Printer className="h-4 w-4" /> Print report
             </button>
-            <button
-              type="button"
-              onClick={resetDemo}
-              disabled={!ready}
-              className="btn btn-ghost no-print"
-            >
-              <RefreshCw className="h-4 w-4" /> Reset demo
-            </button>
+            {process.env.NODE_ENV !== "production" && (
+              <button
+                type="button"
+                onClick={resetDemo}
+                disabled={!ready}
+                className="btn btn-ghost no-print"
+              >
+                <RefreshCw className="h-4 w-4" /> Reset demo
+              </button>
+            )}
           </>
         }
       />
+
+      {irasImportable && (
+        <section className="card mb-5 flex flex-wrap items-center justify-between gap-3 border-[color-mix(in_srgb,var(--brand)_26%,transparent)] p-4 sm:p-5">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-ink">
+              IRAS snapshot has{" "}
+              {irasImportable.candidates.length} in-progress course
+              {irasImportable.candidates.length === 1 ? "" : "s"} with class
+              counts
+            </p>
+            <p className="mt-1 text-[11px] leading-5 text-muted">
+              Uses registered rows with no final grade, from your own saved
+              snapshot. IRAS does not include course titles or planned class
+              totals; missing titles are marked and planned totals start at
+              classes held so far.{" "}
+              {irasImportable.skipped > 0 &&
+                `${irasImportable.skipped} row${irasImportable.skipped === 1 ? "" : "s"} without usable counts were skipped. `}
+              <Link href="/import" className="font-semibold text-brand underline-offset-2 hover:underline">
+                Review snapshot
+              </Link>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={importFromIras}
+            disabled={!ready}
+            className="btn btn-primary no-print"
+          >
+            <Download className="h-4 w-4" /> Import IRAS attendance
+          </button>
+        </section>
+      )}
+
+      {importNotice && (
+        <p
+          role="status"
+          className="no-print mb-5 rounded-xl border border-[color-mix(in_srgb,var(--success)_25%,transparent)] bg-[color-mix(in_srgb,var(--success)_8%,transparent)] px-3.5 py-3 text-[11px] leading-5 text-ink-2"
+        >
+          {importNotice}
+        </p>
+      )}
 
       {/* Overall */}
       <section className="card mb-5 overflow-hidden">
@@ -236,6 +309,11 @@ export default function AttendancePage() {
                   </h2>
                 </div>
                 <div className="flex items-center gap-1.5">
+                  {record.source === "iras" && (
+                    <span className="badge px-2 py-0.5 text-[9px]">
+                      IRAS snapshot
+                    </span>
+                  )}
                   <span className={`badge ${styles.badge}`}>{styles.label}</span>
                   <button
                     type="button"
@@ -258,6 +336,13 @@ export default function AttendancePage() {
                   {record.attended} / {record.held} classes
                 </p>
               </div>
+
+              {record.source === "iras" && (
+                <p className="mt-1.5 text-[10px] leading-4 text-muted">
+                  Counts came from your IRAS snapshot; the planned total below is
+                  your own estimate, not an official IUB number.
+                </p>
+              )}
 
               <div className="relative mt-2.5 h-2 overflow-hidden rounded-full bg-surface-3">
                 <div
@@ -407,9 +492,10 @@ export default function AttendancePage() {
       </form>
 
       <p className="mt-5 text-[11px] leading-5 text-muted">
-        Attendance is self-recorded and stored only in this browser. It may not
-        match official IRAS attendance. Verify important decisions with your
-        course faculty or advisor.
+        Attendance is self-recorded or imported from your own IRAS snapshot and
+        stored only in this browser. Imported counts are unofficial and may be
+        stale or incomplete; they do not replace official IRAS attendance.
+        Verify important decisions with your course faculty or advisor.
       </p>
     </div>
   );
