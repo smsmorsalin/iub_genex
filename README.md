@@ -119,7 +119,7 @@ What the current prototype actually uses:
 | Layer | Choice | Notes |
 |---|---|---|
 | Framework | Next.js 16 (App Router) + React 19 + TypeScript (strict) | All routes are statically prerendered; Cache Components and Partial Prefetching are disabled for Cloudflare Workers compatibility |
-| Styling | Tailwind CSS 4 via `@tailwindcss/turbopack` | CSS variable theme tokens, `.card`/`.btn`/`.input`/`.badge` component classes, custom `dark` variant |
+| Styling | Tailwind CSS 4 via `@tailwindcss/postcss` | CSS variable theme tokens, `.card`/`.btn`/`.input`/`.badge` component classes, custom `dark` variant |
 | Icons | `lucide-react` | No icon fonts or images |
 | Charts | Inline SVG and CSS | CGPA ring, progress bars, weekly grid |
 | Storage | Browser `localStorage` | Hydration-safe stored state hook in `src/lib/storage.ts` |
