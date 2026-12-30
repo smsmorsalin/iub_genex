@@ -328,16 +328,21 @@ function IrasImportContent() {
     }
 
     window.addEventListener("message", handleBridgeMessage);
+    window.addEventListener("focus", probe);
     probe();
-    probeTimer = window.setInterval(probe, 1500);
+    probeTimer = window.setInterval(probe, 1000);
+    // The extension's service worker can be cold when the first request is
+    // made, so allow a longer initial wait before showing the not-detected
+    // message. Probing keeps running and will recover if a reply arrives late.
     unavailableTimer = window.setTimeout(() => {
       if (!settled && !disposed) setBridgeStatus("unavailable");
-    }, 3000);
+    }, 6000);
 
     return () => {
       disposed = true;
       stopTimers();
       window.removeEventListener("message", handleBridgeMessage);
+      window.removeEventListener("focus", probe);
     };
   }, [importStarted, persistBundle, ready, router, showImportFailure]);
 
@@ -700,6 +705,26 @@ function IrasImportContent() {
                   {pending ? "Not saved yet" : "Active import"}
                 </span>
               </div>
+
+              {(shown.profile?.studentName ||
+                shown.profile?.studentId) && (
+                <div className="card-soft mt-4 flex flex-wrap items-center justify-between gap-3 px-3.5 py-3">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                      IRAS profile fetched
+                    </p>
+                    <p className="mt-1 text-sm font-semibold text-ink">
+                      {shown.profile.studentName || "Name not provided"}
+                    </p>
+                  </div>
+                  <p className="text-xs text-muted">
+                    Student ID:{" "}
+                    <span className="font-mono font-semibold text-ink-2">
+                      {shown.profile.studentId || "Not provided"}
+                    </span>
+                  </p>
+                </div>
+              )}
 
               <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 <StatTile
@@ -1072,9 +1097,9 @@ function IrasImportContent() {
 
               {!pending && (
                 <p className="mt-3 text-[11px] leading-5 text-muted">
-                  Offered sections feed Course Planning; in-progress
-                  registered courses can replace Attendance; graded rows
-                  replace My Grades and drive the local CGPA calculation.
+                  Offered sections feed Course Planning; the latest registered
+                  semester with class counts can replace Attendance; graded
+                  rows replace My Grades and drive the local CGPA calculation.
                   Titles, credits, and groups come from the registered row,
                   program course catalog, or offered snapshot — anything missing
                   stays flagged for you to complete. Catalogue rows,
@@ -1092,9 +1117,11 @@ function IrasImportContent() {
           </summary>
           <p className="mt-3 text-xs leading-5 text-muted">
             Your password and IRAS token stay in extension memory and are sent
-            only to IRAS. The sanitized course snapshot is saved on this device
-            under <code>{STORAGE_KEYS.irasBundle}</code>; it is not uploaded to
-            an IUB Genex server.
+            only to IRAS. The sanitized course snapshot — including your IRAS
+            display name and student ID so you can confirm whose data is
+            loaded — is saved on this device under{" "}
+            <code>{STORAGE_KEYS.irasBundle}</code>; it is not uploaded to an IUB
+            Genex server.
           </p>
           <p className="mt-3 text-xs leading-5 text-muted">
             Read the full{" "}

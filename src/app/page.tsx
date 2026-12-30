@@ -135,12 +135,17 @@ export default function HomePage() {
     STORAGE_KEYS.irasBundle,
     null,
   );
-  const irasSummary = useMemo(() => {
+  const irasBundle = useMemo(() => {
     if (!storedBundle) return null;
     const parsed = parseIrasBridgeBundle(storedBundle);
-    return parsed.ok ? summarizeIrasBundle(parsed.bundle) : null;
+    return parsed.ok ? parsed.bundle : null;
   }, [storedBundle]);
-  const lastImportAt = importedAt ?? storedBundle?.capturedAt ?? null;
+  const irasSummary = useMemo(
+    () => (irasBundle ? summarizeIrasBundle(irasBundle) : null),
+    [irasBundle],
+  );
+  const irasProfile = irasBundle?.profile ?? null;
+  const lastImportAt = importedAt ?? irasBundle?.capturedAt ?? null;
 
   const courses = Array.isArray(storedCourses) ? storedCourses : DEFAULT_COURSES;
   const attendance = Array.isArray(storedAttendance)
@@ -259,14 +264,36 @@ export default function HomePage() {
                 Open CGPA calculator
               </Link>
             </div>
-            {lastImportAt && (
-              <p className="mt-4 inline-flex flex-wrap items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1 text-[11px] text-white/85 backdrop-blur">
-                <Clock className="h-3.5 w-3.5" />
-                Last IRAS import:{" "}
-                <span className="font-semibold text-white">
-                  {formatDateTime(lastImportAt)}
-                </span>
-              </p>
+            {(lastImportAt || irasProfile) && (
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                {lastImportAt && (
+                  <p className="inline-flex flex-wrap items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1 text-[11px] text-white/85 backdrop-blur">
+                    <Clock className="h-3.5 w-3.5" />
+                    Last IRAS import:{" "}
+                    <span className="font-semibold text-white">
+                      {formatDateTime(lastImportAt)}
+                    </span>
+                  </p>
+                )}
+                {irasProfile &&
+                  (irasProfile.studentName || irasProfile.studentId) && (
+                    <p className="inline-flex flex-wrap items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1 text-[11px] text-white/85 backdrop-blur">
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      Fetched IRAS profile:{" "}
+                      <span className="font-semibold text-white">
+                        {irasProfile.studentName || "Name not provided"}
+                      </span>
+                      {irasProfile.studentId && (
+                        <>
+                          · ID{" "}
+                          <span className="font-mono font-semibold text-white">
+                            {irasProfile.studentId}
+                          </span>
+                        </>
+                      )}
+                    </p>
+                  )}
+              </div>
             )}
           </div>
 
@@ -532,6 +559,23 @@ export default function HomePage() {
             </div>
             {irasSummary ? (
               <>
+                {irasProfile &&
+                  (irasProfile.studentName || irasProfile.studentId) && (
+                    <div className="card-soft mt-4 px-3.5 py-3">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                        Fetched IRAS profile
+                      </p>
+                      <p className="mt-1 text-sm font-semibold text-ink">
+                        {irasProfile.studentName || "Name not provided"}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted">
+                        Student ID:{" "}
+                        <span className="font-mono font-semibold text-ink-2">
+                          {irasProfile.studentId || "Not provided"}
+                        </span>
+                      </p>
+                    </div>
+                  )}
                 <dl className="mt-4 space-y-2.5 text-sm">
                   {[
                     ["Offered sections", String(irasSummary.offeredSections)],

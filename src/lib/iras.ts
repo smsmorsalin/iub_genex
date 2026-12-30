@@ -75,10 +75,16 @@ export type IrasCatalogCourse = {
   groupName: string;
 };
 
+export type IrasBridgeProfile = {
+  studentName: string;
+  studentId: string;
+};
+
 export type IrasBridgeBundle = {
   source: typeof IRAS_BUNDLE_SOURCE;
   version: typeof IRAS_BUNDLE_VERSION;
   capturedAt: string;
+  profile?: IrasBridgeProfile;
   offeredSections: IrasOfferedSection[];
   registeredCourses: IrasRegisteredCourse[];
   catalogue: IrasCatalogueRow[];
@@ -97,6 +103,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function cleanText(value: unknown, max = 120): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+function cleanProfileText(value: unknown, max: number): string {
+  return typeof value === "string"
+    ? value
+        .replace(/[\u0000-\u001f\u007f]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, max)
+    : "";
+}
+
+function cleanProfile(input: unknown): IrasBridgeProfile | null {
+  if (!isRecord(input)) return null;
+  const studentName = cleanProfileText(input.studentName, 80);
+  const studentId = cleanProfileText(input.studentId, 32);
+  if (!studentName && !studentId) return null;
+  return { studentName, studentId };
 }
 
 function cleanNumber(value: unknown, fallback = 0): number {
@@ -305,6 +329,8 @@ export function parseIrasBridgeBundle(input: unknown): IrasBundleParseResult {
     warnings.push("capturedAt was missing or invalid; used the import time instead.");
   }
 
+  const profile = cleanProfile(input.profile);
+
   function takeRows(rows: unknown[], label: string): unknown[] {
     if (rows.length <= IRAS_BUNDLE_MAX_ROWS) return rows;
     warnings.push(
@@ -368,6 +394,7 @@ export function parseIrasBridgeBundle(input: unknown): IrasBundleParseResult {
       source: IRAS_BUNDLE_SOURCE,
       version: IRAS_BUNDLE_VERSION,
       capturedAt,
+      ...(profile ? { profile } : {}),
       offeredSections,
       registeredCourses,
       catalogue,
@@ -408,32 +435,75 @@ export type IrasAttendanceCandidate = {
   classTime: string;
 };
 
+function hasUsableAttendanceCounts(row: IrasRegisteredCourse): boolean {
+  return row.held !== null && row.attended !== null && row.held > 0;
+}
+
+function compareSemesterKeys(
+  a: [number, number],
+  b: [number, number],
+): number {
+  if (a[0] !== b[0]) return a[0] - b[0];
+  return a[1] - b[1];
+}
+
 /**
- * Registered rows with no final grade are treated as in-progress/current.
- * IRAS responses do not include an explicit "active" flag, so this is a
- * planning assumption and is surfaced as "current" only where stated.
+ * Selects registered rows from the latest semester that has class counts.
+ * IRAS returns every registered semester (often unordered, with graded rows
+ * and repeated attempts), so selecting only "in-progress" rows or overwriting
+ * by course across semesters can mix attempts or return nothing. Graded rows
+ * from the latest semester are valid attendance history and stay eligible.
  */
 export function selectCurrentRegisteredCourses(
   bundle: IrasBridgeBundle,
 ): IrasRegisteredCourse[] {
-  const latestByCourse = new Map<string, IrasRegisteredCourse>();
-  for (const row of bundle.registeredCourses) {
-    if (row.grade !== "") continue;
-    latestByCourse.set(row.courseId, row);
+  const rows = bundle.registeredCourses;
+  if (rows.length === 0) return [];
+
+  const rowsWithCounts = rows.filter(hasUsableAttendanceCounts);
+  const pool = rowsWithCounts.length > 0 ? rowsWithCounts : rows;
+
+  let latestKey = semesterSortKey(pool[0].semester || "Unknown semester");
+  for (const row of pool.slice(1)) {
+    const key = semesterSortKey(row.semester || "Unknown semester");
+    if (compareSemesterKeys(key, latestKey) > 0) latestKey = key;
   }
-  return Array.from(latestByCourse.values());
+
+  const latestRows = rows.filter((row) =>
+    compareSemesterKeys(
+      semesterSortKey(row.semester || "Unknown semester"),
+      latestKey,
+    ) === 0,
+  );
+
+  // One row per course inside the selected semester. Prefer a row that has
+  // actual class counts; otherwise keep the later row (latest attempt).
+  const byCourse = new Map<string, IrasRegisteredCourse>();
+  for (const row of latestRows) {
+    const key = normalizeCourseCode(row.courseId);
+    const existing = byCourse.get(key);
+    if (!existing) {
+      byCourse.set(key, row);
+      continue;
+    }
+    const rowUsable = hasUsableAttendanceCounts(row);
+    const existingUsable = hasUsableAttendanceCounts(existing);
+    if (rowUsable || !existingUsable) byCourse.set(key, row);
+  }
+  return Array.from(byCourse.values());
 }
 
 /**
- * Builds attendance candidates from in-progress registered rows. Title is
- * filled from the registered row, the program course catalog, or the offered
- * snapshot when available; IRAS attendance rows do not carry planned totals,
- * so those stay explicit gaps.
+ * Builds attendance candidates from the latest registered semester with class
+ * counts. Title is filled from the registered row, the program course catalog,
+ * or the offered snapshot when available; IRAS attendance rows do not carry
+ * planned totals, so those stay explicit gaps.
  */
 export function buildIrasAttendanceCandidates(bundle: IrasBridgeBundle): {
   candidates: IrasAttendanceCandidate[];
   skipped: number;
   missingTitles: number;
+  semester: string;
 } {
   const offeredTitles = new Map<string, string>();
   for (const section of bundle.offeredSections) {
@@ -449,11 +519,13 @@ export function buildIrasAttendanceCandidates(bundle: IrasBridgeBundle): {
   }
 
   const candidates: IrasAttendanceCandidate[] = [];
+  const selected = selectCurrentRegisteredCourses(bundle);
+  const semester = selected.find((row) => row.semester)?.semester ?? "";
   let skipped = 0;
   let missingTitles = 0;
 
-  for (const row of selectCurrentRegisteredCourses(bundle)) {
-    if (row.held === null || row.attended === null || row.held <= 0) {
+  for (const row of selected) {
+    if (!hasUsableAttendanceCounts(row) || row.held === null || row.attended === null) {
       skipped += 1;
       continue;
     }
@@ -474,7 +546,7 @@ export function buildIrasAttendanceCandidates(bundle: IrasBridgeBundle): {
     });
   }
 
-  return { candidates, skipped, missingTitles };
+  return { candidates, skipped, missingTitles, semester };
 }
 
 export function replaceIrasAttendance(

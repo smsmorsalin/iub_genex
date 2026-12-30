@@ -8,10 +8,10 @@ Created by S. M. S. Morsalin.
 
 Two ways to load your own data, both ending in the same sanitized snapshot:
 
-### 1. Direct sync from this PC (v0.4.1)
+### 1. Direct sync from this PC (v0.4.2)
 
 - Open the extension popup, enter your own IRAS Student ID/username and password, and click **Sync from IRAS**.
-- The extension service worker signs in to `https://iras.iub.edu.bd:8079` using the same request shape as the IRAS web client, reads your profile to get your student ID, then fetches your own offered courses, registered courses, catalogue, credits by course group, prerequisites, and Foundation/Major program course catalogs over HTTPS. Official IRAS CGPA and student IDs are dropped by the sanitizer.
+- The extension service worker signs in to `https://iras.iub.edu.bd:8079` using the same request shape as the IRAS web client, reads your profile to get your student ID and display name, then fetches your own offered courses, registered courses, catalogue, credits by course group, prerequisites, and Foundation/Major program course catalogs over HTTPS. Official IRAS CGPA is dropped by the sanitizer; the sanitized snapshot keeps only the profile display name and student ID so IUB Genex can show whose data was fetched. Row-level IDs, email, address, photo, NID, and other fields are dropped.
 - **Credentials are used in memory only for that request.** They are never written to `chrome.storage`, `localStorage`, `sessionStorage`, logs, or any IUB Genex server. The password is cleared from the popup as soon as the request starts; the IRAS access token stays in service-worker memory only and is dropped when sync ends. JavaScript cannot guarantee a secure memory wipe, so keep the sync window short.
 - IUB IT permission has not been received. The local-only design and project owner's risk decision do not establish that this access is authorized by IUB or permitted by applicable rules.
 - Offered courses can take 1–2 minutes. Keep the popup open until it finishes.
@@ -50,7 +50,8 @@ Included now:
 - Offered sections (course, title, credits, section, time slot, seats, faculty, semester)
 - Registered courses (course code, section, semester, grade, class count / attended count, class time; optional title/credits/group only when IRAS sends them)
 - Catalogue rows (requirement group, course type, advisor name, attempted/earned/GPA/done credits, min–max requirements)
-- Credits by course group (group ID/name, group earned, total earned, waived; student ID and official CGPA are dropped)
+- Profile (display name and student ID only, from `/v2/persons/userprofile`; used to confirm whose snapshot is loaded on Home and `/import`)
+- Credits by course group (group ID/name, group earned, total earned, waived; row-level student ID and official CGPA are dropped)
 - Prerequisites (course, prerequisite course, name, grade, grade point; raw `groupId` kept without interpreting it)
 - Program course catalog (course code, title, credit hours from `createHour`, group name; Foundation + Major merged by course code)
 
@@ -87,8 +88,8 @@ extension/
     app-bridge.js        isolated content script: reports installation on listed app pages; only hands data to /import via same-origin window.postMessage
     background.js        direct sync + passive capture; stores only sanitized arrays in chrome.storage.session; builds bundle on request
     sync.mjs             local direct-sync helpers: IRAS client AES password encryption, token/student-ID extraction, fixed endpoint builder
-    sanitize.mjs         strict whitelist functions for all captured datasets and the v2 bundle builder
-    popup.html/css/js    direct sync form, capture counts, Export JSON fallback, Clear
+    sanitize.mjs         strict whitelist functions for profile and all captured datasets and the v2 bundle builder
+    popup.html/css/js    direct sync form, synced profile line, capture counts, Export JSON fallback, Clear
     sanitize.test.mjs    Vitest tests with fictional data (no network)
     sync.test.mjs        Vitest tests for local direct-sync helpers (no network)
 ```
@@ -100,7 +101,7 @@ extension/
 - Direct sync calls only fixed `https://iras.iub.edu.bd:8079` URLs for the signed-in user's own profile-derived ID; no arbitrary URLs, no polling, no other student's data.
 - IRAS rejects direct API requests that do not carry its own site as `Referer`. A `declarativeNetRequestWithHostAccess` rule sets `Referer: https://irasv1.iub.edu.bd/` only on this extension's `xmlhttprequest`/`other` calls to `https://iras.iub.edu.bd:8079/`; it does not add credentials, open new hosts, or touch normal browsing requests.
 - No background polling or repeated calls to IRAS. Passive mode only reads responses IRAS already loaded.
-- The exported/handed-over bundle contains only the whitelisted fields listed above.
+- The exported/handed-over bundle contains only the whitelisted fields listed above, including the profile display name/student ID shown in the app. Keep it local and clear it on shared devices.
 - `app-bridge.js` reports installation to same-origin presence probes on listed IUB Genex pages without reading IRAS data. It only hands sanitized data to `/import`, replies to requests from the page, and posts responses/updates to that page's own origin. No server or cross-origin transfer is involved. `chrome.storage.session` access is extended to extension content scripts only so this same-origin live update can fire; web pages still cannot read extension storage directly.
 - Never commit real credentials, tokens, or exported bridge files; use fictional fixtures in tests.
 - Remove captured data from the popup (`Clear`) when finished, and remove the saved import from `/import` or Settings on shared devices.

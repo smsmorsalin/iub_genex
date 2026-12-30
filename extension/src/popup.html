@@ -13,7 +13,7 @@
           <p class="eyebrow">Unofficial · own account</p>
           <h1>IUB Genex Bridge</h1>
         </div>
-        <span class="badge">Bridge 0.4.1</span>
+        <span class="badge">Bridge 0.4.2</span>
       </header>
 
       <section class="sync" aria-labelledby="sync-title">
@@ -24,9 +24,10 @@
           earned credits, prerequisites, and program course catalogs, and keeps
           only the sanitized snapshot. Your Student ID and password are sent
           only to iras.iub.edu.bd, stay in memory for this request, and are
-          never stored or logged. Official CGPA and student IDs are dropped;
-          CGPA is calculated locally from grades and credits. Use at your own
-          risk; IUB Genex is not affiliated with IUB.
+          never stored or logged. Official CGPA is dropped; CGPA is calculated
+          locally from grades and credits. Your IRAS display name and student
+          ID are kept in the local snapshot so Genex can show whose data it is.
+          Use at your own risk; IUB Genex is not affiliated with IUB.
         </p>
 
         <form id="sync-form" autocomplete="off">
@@ -58,6 +59,7 @@
           </button>
         </form>
         <p id="sync-status" class="status" role="status"></p>
+        <p id="profile" class="hint">No IRAS profile synced yet.</p>
       </section>
 
       <p class="note">

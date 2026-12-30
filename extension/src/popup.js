@@ -19,6 +19,7 @@ const usernameInput = document.getElementById("username");
 const passwordInput = document.getElementById("password");
 const syncButton = document.getElementById("sync");
 const syncStatus = document.getElementById("sync-status");
+const profileLine = document.getElementById("profile");
 
 function formatTime(iso) {
   if (!iso) return "Not captured yet";
@@ -83,6 +84,22 @@ async function refresh() {
       .filter(Boolean)
       .sort();
     catalogTime.textContent = formatTime(catalogTimes[catalogTimes.length - 1]);
+
+    const profile = state.profile;
+    if (profileLine) {
+      const name =
+        typeof profile?.studentName === "string" && profile.studentName
+          ? profile.studentName
+          : "Name not provided";
+      const id =
+        typeof profile?.studentId === "string" && profile.studentId
+          ? profile.studentId
+          : "Student ID not provided";
+      profileLine.textContent =
+        profile && (profile.studentName || profile.studentId)
+          ? `IRAS profile on this PC: ${name} · ${id}`
+          : "No IRAS profile synced yet.";
+    }
 
     exportButton.disabled =
       offered +

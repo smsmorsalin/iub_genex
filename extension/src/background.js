@@ -5,6 +5,7 @@ import {
   sanitizeCourseGroupCredits,
   sanitizeOfferedCourses,
   sanitizePrerequisites,
+  sanitizeProfile,
   sanitizeRegisteredCourses,
 } from "./sanitize.mjs";
 import {
@@ -13,7 +14,6 @@ import {
   buildIrasEndpoints,
   encryptIrasPassword,
   extractAccessToken,
-  extractStudentId,
   irasLoginFailureMessage,
   normalizeUsername,
 } from "./sync.mjs";
@@ -93,6 +93,7 @@ try {
 
 function emptyState() {
   return {
+    profile: null,
     offeredSections: [],
     registeredCourses: [],
     catalogue: [],
@@ -274,7 +275,7 @@ async function signInToIras(username, password) {
   return token;
 }
 
-async function loadStudentId(token) {
+async function loadProfile(token) {
   const response = await irasFetch(
     IRAS_PROFILE_URL,
     {
@@ -286,13 +287,18 @@ async function loadStudentId(token) {
     30000,
   );
   const body = await readJson(response);
-  const studentId = response.ok ? extractStudentId(body) : null;
-  if (!studentId) {
+  const profile = response.ok
+    ? sanitizeProfile(body)
+    : { studentName: "", studentId: null };
+  if (!profile.studentId) {
     throw new Error(
       "Signed in to IRAS, but could not read your student ID from your profile.",
     );
   }
-  return studentId;
+  return {
+    studentName: profile.studentName,
+    studentId: profile.studentId,
+  };
 }
 
 async function fetchIrasJson(url, token, timeoutMs) {
@@ -338,6 +344,7 @@ async function handleDirectSync(message) {
 
   syncInProgress = true;
   let token = "";
+  let accountProfile = null;
   const keepAliveTimer = startKeepAlive();
   try {
     await ensureIrasRequestHeaders();
@@ -346,8 +353,8 @@ async function handleDirectSync(message) {
     passwordValue = "";
 
     notifyProgress("Loading your own IRAS profile…");
-    const studentId = await loadStudentId(token);
-    const endpoints = buildIrasEndpoints(studentId);
+    accountProfile = await loadProfile(token);
+    const endpoints = buildIrasEndpoints(accountProfile.studentId);
 
     notifyProgress(
       "Fetching IRAS data — offered courses can take 1–2 minutes. Keep this popup open…",
@@ -479,6 +486,12 @@ async function handleDirectSync(message) {
       });
 
       if (updatedCount > 0) {
+        if (accountProfile) {
+          state.profile = {
+            studentName: accountProfile.studentName,
+            studentId: accountProfile.studentId,
+          };
+        }
         await chrome.storage.session.set({ [STORAGE_KEY]: state });
       }
     });
@@ -491,7 +504,7 @@ async function handleDirectSync(message) {
     }
 
     notifyProgress("Saving sanitized data on this PC…");
-    return { ok: true, counts, errors };
+    return { ok: true, counts, errors, profile: accountProfile };
   } catch (error) {
     return {
       ok: false,
@@ -554,6 +567,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({
           ok: true,
           bundle: buildBridgeBundle({
+            profile: state.profile,
             offeredSections: state.offeredSections,
             registeredCourses: state.registeredCourses,
             catalogue: state.catalogue,

@@ -101,11 +101,40 @@ export function IrasOnboarding() {
 
     const requestId = `detect-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     let active = true;
-    const timeout = window.setTimeout(() => {
-      if (active) setExtensionCheckComplete(true);
+    let probes = 0;
+
+    function sendProbe() {
+      if (!active) return;
+      window.postMessage(
+        {
+          source: "iub-genex-app",
+          type: "iras-bridge-detect",
+          requestId,
+        },
+        window.location.origin,
+      );
+    }
+
+    // Retry briefly instead of a single 350 ms check: the content script is
+    // injected at document_start, but a busy page or slow hydration can delay
+    // the page listener and a single early probe can be missed.
+    const probeTimer = window.setInterval(() => {
+      probes += 1;
+      if (probes >= 5) {
+        window.clearInterval(probeTimer);
+        return;
+      }
+      sendProbe();
     }, 350);
+    const timeout = window.setTimeout(() => {
+      if (!active) return;
+      active = false;
+      window.clearInterval(probeTimer);
+      setExtensionCheckComplete(true);
+    }, 2000);
 
     function handleExtensionDetection(event: MessageEvent) {
+      if (!active) return;
       if (event.source !== window || event.origin !== window.location.origin) {
         return;
       }
@@ -120,22 +149,17 @@ export function IrasOnboarding() {
       }
 
       active = false;
+      window.clearInterval(probeTimer);
       window.clearTimeout(timeout);
       setDismissed(true);
     }
 
     window.addEventListener("message", handleExtensionDetection);
-    window.postMessage(
-      {
-        source: "iub-genex-app",
-        type: "iras-bridge-detect",
-        requestId,
-      },
-      window.location.origin,
-    );
+    sendProbe();
 
     return () => {
       active = false;
+      window.clearInterval(probeTimer);
       window.clearTimeout(timeout);
       window.removeEventListener("message", handleExtensionDetection);
     };

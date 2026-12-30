@@ -99,8 +99,11 @@ export default function AttendancePage() {
     if (!irasImportable) return;
     const replaced = replaceIrasAttendance(irasImportable.candidates);
     setRecords(replaced);
+    const semesterLabel = irasImportable.semester
+      ? ` from ${irasImportable.semester}`
+      : "";
     setImportNotice(
-      `Replaced saved attendance with ${replaced.length} in-progress course${replaced.length === 1 ? "" : "s"} from your IRAS snapshot. Counts are unofficial IRAS class/attend values; planned totals default to classes held so far — set each planned total yourself. Confirm important decisions with your faculty or advisor.`,
+      `Replaced saved attendance with ${replaced.length} course${replaced.length === 1 ? "" : "s"}${semesterLabel} in your IRAS snapshot. Counts are unofficial IRAS class/attend values; planned totals default to classes held so far — set each planned total yourself. Confirm important decisions with your faculty or advisor.`,
     );
   }
 
@@ -202,14 +205,21 @@ export default function AttendancePage() {
           <div className="min-w-0">
             <p className="text-sm font-semibold text-ink">
               IRAS snapshot has{" "}
-              {irasImportable.candidates.length} in-progress course
+              {irasImportable.candidates.length} course
               {irasImportable.candidates.length === 1 ? "" : "s"} with class
               counts
+              {irasImportable.semester
+                ? ` for ${irasImportable.semester}`
+                : ""}
             </p>
             <p className="mt-1 text-[11px] leading-5 text-muted">
-              Uses registered rows with no final grade, from your own saved
-              snapshot. Titles are matched from the registered row, program
-              catalog, or offered sections when available;{" "}
+              Uses the latest registered semester in your saved snapshot that
+              has class counts, including graded rows, from your own account.{" "}
+              {irasImportable.semester
+                ? `Selected semester: ${irasImportable.semester}. `
+                : ""}
+              Titles are matched from the registered row, program catalog, or
+              offered sections when available;{" "}
               {irasImportable.missingTitles > 0
                 ? `${irasImportable.missingTitles} missing title${irasImportable.missingTitles === 1 ? " is" : "s are"} flagged. `
                 : "any missing title stays flagged. "}

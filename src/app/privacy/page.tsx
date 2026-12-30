@@ -27,11 +27,14 @@ export default function PrivacyPage() {
             The extension keeps a limited snapshot of your offered courses,
             registered courses, attendance counts, catalogue rows, earned
             credits by course group, prerequisites, and program catalog rows in
-            browser session storage. When transferred to IUB Genex, the
-            snapshot is saved in this browser&apos;s local storage, and graded
-            rows replace your saved grade records there. Official CGPA
-            and student IDs are never kept. The snapshot is not uploaded to an
-            IUB Genex server.
+            browser session storage. It also keeps the IRAS display name and
+            student ID returned by your profile so IUB Genex can show whose
+            data was fetched; row-level student IDs, email, address, photo,
+            and other profile fields are dropped. When transferred to IUB
+            Genex, the snapshot is saved in this browser&apos;s local storage,
+            and graded rows replace your saved grade records there. Official
+            IRAS CGPA is never kept; CGPA is calculated locally from grades and
+            credits. The snapshot is not uploaded to an IUB Genex server.
           </p>
         </div>
 

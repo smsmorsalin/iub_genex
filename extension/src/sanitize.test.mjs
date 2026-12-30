@@ -9,6 +9,7 @@ import {
   sanitizeCourseGroupCredits,
   sanitizeOfferedCourses,
   sanitizePrerequisites,
+  sanitizeProfile,
   sanitizeRegisteredCourses,
 } from "./sanitize.mjs";
 
@@ -373,6 +374,45 @@ describe("sanitizeCatalogCourses", () => {
   });
 });
 
+describe("sanitizeProfile", () => {
+  it("keeps only the display name and student ID from the profile response", () => {
+    expect(
+      sanitizeProfile({
+        data: [
+          {
+            userId: 2211234,
+            fullName: "  Demo   Student ",
+            email: "secret@example.com",
+            phone: "0000000000",
+            profileImage: "https://example.test/photo.jpg",
+            address: "do not keep",
+          },
+        ],
+      }),
+    ).toEqual({ studentName: "Demo Student", studentId: "2211234" });
+    expect(
+      sanitizeProfile({ data: { userId: "2211234", userFullName: "Demo User" } }),
+    ).toEqual({ studentName: "Demo User", studentId: "2211234" });
+    expect(
+      sanitizeProfile({ data: { userId: "2211234", firstName: "Demo" } }),
+    ).toEqual({ studentName: "Demo", studentId: "2211234" });
+  });
+
+  it("rejects unsafe student IDs and missing data", () => {
+    expect(
+      sanitizeProfile({ data: [{ userId: "../other", fullName: "Demo" }] }),
+    ).toEqual({ studentName: "Demo", studentId: null });
+    expect(sanitizeProfile({ message: "EPF" })).toEqual({
+      studentName: "",
+      studentId: null,
+    });
+    expect(sanitizeProfile(null)).toEqual({
+      studentName: "",
+      studentId: null,
+    });
+  });
+});
+
 describe("buildBridgeBundle", () => {
   it("builds the versioned bundle the app expects", () => {
     const bundle = buildBridgeBundle({
@@ -395,5 +435,26 @@ describe("buildBridgeBundle", () => {
       prerequisites: [{ courseId: "CSE301" }],
       catalogCourses: [{ courseId: "CSE201" }],
     });
+  });
+
+  it("includes a cleaned profile only when one was synced", () => {
+    const bundle = buildBridgeBundle({
+      profile: {
+        studentName: "  Demo   Student ",
+        studentId: " 2211234 ",
+        email: "secret@example.com",
+      },
+      capturedAt: "2026-12-27T10:00:00.000Z",
+    });
+    expect(bundle.profile).toEqual({
+      studentName: "Demo Student",
+      studentId: "2211234",
+    });
+    expect(JSON.stringify(bundle)).not.toContain("secret");
+
+    const withoutProfile = buildBridgeBundle({
+      profile: { studentName: "", studentId: "" },
+    });
+    expect(withoutProfile).not.toHaveProperty("profile");
   });
 });

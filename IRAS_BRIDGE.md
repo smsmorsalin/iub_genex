@@ -1,6 +1,6 @@
 # IRAS Bridge — Design and Local Credential Notes
 
-**Status:** extension v0.4.1 implements a **direct sync** path that signs in to IRAS from the user's own PC, plus the earlier passive page-capture path. v0.4.0 adds credits by course group, prerequisites, and the program course catalogs so grades, local CGPA, attendance titles, and advisor views can be filled from the snapshot. v0.4.1 adds same-origin extension detection on IUB Genex pages without exposing IRAS data outside `/import`. Not live-tested in this repository with real credentials. Created by S. M. S. Morsalin. Unofficial, not affiliated with or endorsed by Independent University, Bangladesh (IUB).
+**Status:** extension v0.4.2 implements a **direct sync** path that signs in to IRAS from the user's own PC, plus the earlier passive page-capture path. v0.4.0 adds credits by course group, prerequisites, and the program course catalogs so grades, local CGPA, attendance titles, and advisor views can be filled from the snapshot. v0.4.1 adds same-origin extension detection on IUB Genex pages without exposing IRAS data outside `/import`. v0.4.2 adds the fetched IRAS display name and student ID to the snapshot for display, fixes attendance to use the latest registered semester with class counts (including graded rows), and makes extension detection retry more patiently. Not live-tested in this repository with real credentials. Created by S. M. S. Morsalin. Unofficial, not affiliated with or endorsed by Independent University, Bangladesh (IUB).
 
 ## Policy change: local-only credential handling
 
@@ -21,9 +21,10 @@ The app needs live, own-account IRAS data for planning features:
 |---|---|---|
 | Offered courses | `/api/v1/registration/{id}/all-offer-courses` | In extension scope; feeds `/import` → Routine |
 | Enrolled + past courses | `/api/v1/registration/student-registered-courses/{id}/all` | Captured by extension; previewed on `/import`; graded rows merge deterministically into `/grades` (missing title/credits/group stay flagged for editing) |
-| Attendance counts | `classCount` / `attend` in registered courses | Captured by extension; in-progress rows can be imported on `/attendance`; planned total remains user-edited |
+| Attendance counts | `classCount` / `attend` in registered courses | Captured by extension; the latest registered semester with class counts (including graded rows) can be imported on `/attendance`; planned total remains user-edited |
+| IRAS profile | `/v2/persons/userprofile` | Captured by extension during direct sync; only display name and student ID are kept so Home and `/import` show whose data was fetched |
 | Major / minor / degree groups / advisor | `/api/v1/registration/student-catelogue-requirment/{id}` | Captured by extension; previewed on `/import` and shown on `/advisor` (with `creditsAttempted`) |
-| Earned credits by course group | `/api/v1/administration/student-course-group-credit/{id}` | Captured by extension; shown on `/advisor` and `/`; official `cgpa` and `studentId` are dropped |
+| Earned credits by course group | `/api/v1/administration/student-course-group-credit/{id}` | Captured by extension; shown on `/advisor` and `/`; row-level `studentId` and official `cgpa` are dropped |
 | Prerequisites | `/api/v1/registration/{id}/pre-requisite-courses` | Captured by extension; shown on `/advisor` |
 | Program course catalog | `/api/v1/common/catalouge-details/{id}/Foundation` and `/Major` | Captured by extension; enriches registered-row titles, credits, and groups in `/grades`, `/attendance`, and `/advisor` |
 | CGPA / transcript | Local computation from fetched graded rows + credits | `/cgpa` computes locally from saved transcript rows; official IRAS CGPA is never stored |
@@ -41,10 +42,10 @@ These details come from the public JavaScript bundle served by `https://irasv1.i
 - Sign-in: `POST /v3/account/token` with JSON body `{ "email": "<Student ID or username>", "password": "<AES-CBC/base64 encrypted password>" }`.
   - The password is encrypted with AES-128-CBC, PKCS7 padding, using the bundle's static Key/IV. This client-side encryption is obfuscation, not transport security; HTTPS protects the request.
   - A successful response includes `data[0].access_token` (and a refresh token, which this project drops). The frontend stores the access token in `sessionStorage` under `TokenID`; our extension keeps it in service-worker memory only.
-- Profile: `GET /v2/persons/userprofile` with `Authorization: Bearer <token>`. The response is an object (or a one-item array) containing `userId`, which the frontend uses as the student ID.
+- Profile: `GET /v2/persons/userprofile` with `Authorization: Bearer <token>`. The response is an object (or a one-item array) containing `userId`, which the frontend uses as the student ID, and `fullName`, which the frontend uses as the display name.
 - Then the existing GET endpoints use that `userId` in the URL with the same Bearer token. Observed endpoints in scope: `all-offer-courses`, `student-registered-courses/{id}/all`, `student-catelogue-requirment/{id}`, `student-course-group-credit/{id}`, `pre-requisite-courses`, and `catalouge-details/{id}/Foundation` and `/Major`. Some new endpoint response wrappers/shapes are inferred from the IRAS client and have not been observed live yet; unexpected shapes are ignored without overwriting prior captures.
 
-All fields outside the sanitizer whitelist are dropped immediately. The student ID and token are never stored in the snapshot.
+All fields outside the sanitizer whitelist are dropped immediately. The token is never stored in the snapshot. The profile whitelist keeps only the display name and student ID so the app can show whose snapshot is loaded; email, address, photo, and other profile fields are dropped.
 
 ## Architecture
 
@@ -93,10 +94,11 @@ No IUB Genex backend is involved. Browser host permissions are limited to `https
 
 ## Data contract (version 2; app also accepts v1 exports)
 
-`source: "iub-genex-bridge"`, `version: 2`, `capturedAt: ISO string`.
+`source: "iub-genex-bridge"`, `version: 2`, `capturedAt: ISO string`, optional `profile` (present after direct sync).
 
 Only these whitelisted fields are exported:
 
+- `profile?`: `studentName, studentId` (only from the signed-in user's IRAS profile; used to display whose snapshot is loaded)
 - `offeredSections[]`: `courseId, courseName, credits, section, time, faculty, seats, semester`
 - `registeredCourses[]`: `courseId, section, semester, grade, held, attended, classTime`; optional `courseName, credits, groupName` only when IRAS actually sends them
 - `catalogue[]`: `groupName, courseType, advisorName, creditsAttempted, creditsEarned, creditsForGpa, doneCredit, minRequirement, maxRequirement`
@@ -115,7 +117,7 @@ IRAS quirks handled:
 - Official IRAS CGPA is never stored; the app computes CGPA locally from graded rows and credits.
 - Unknown or unreadable times are kept and flagged in the app as Time TBA, never treated as clash-free.
 - Values are trimmed, length-capped, and numeric fields are checked/clamped.
-- Login/profile responses are not sanitized for storage because none of their fields are stored; only the token and `userId` are read into memory.
+- Login tokens are never stored. The profile response is whitelisted to `studentName` and `studentId`; the ID is used in memory for endpoint URLs and both fields are kept only so the app can show whose data was fetched. All other profile fields are dropped.
 
 ## Security rules
 
@@ -143,7 +145,7 @@ The earlier request described passive capture only. If sending a follow-up, disc
 >
 > I am S. M. S. Morsalin, an IUB student building **IUB Genex**, an unofficial student-support app. I previously wrote about an optional browser extension that reads planning responses IRAS already loads in a student's own browser. Since I did not receive a reply, I am disclosing a follow-up change and would still welcome your guidance.
 >
-> The optional extension now also offers a user-initiated **direct sync** from the student's own PC. When a student types their own IRAS Student ID and password into the extension popup, the extension sends them over HTTPS directly to `iras.iub.edu.bd:8079` (using the same login request the IRAS web client uses), keeps them in browser memory only for that request, and never stores, logs, or sends them to any IUB Genex server or third party. The session token is also memory-only. Only whitelisted planning fields (offered sections, own registered courses/attendance counts, degree catalogue rows, earned credits by course group, prerequisites, and program course catalogs) are kept on the device. Student ID, CGPA, NID, family, financial, address, and other students' data are dropped.
+> The optional extension now also offers a user-initiated **direct sync** from the student's own PC. When a student types their own IRAS Student ID and password into the extension popup, the extension sends them over HTTPS directly to `iras.iub.edu.bd:8079` (using the same login request the IRAS web client uses), keeps them in browser memory only for that request, and never stores, logs, or sends them to any IUB Genex server or third party. The session token is also memory-only. Only whitelisted planning fields (offered sections, own registered courses/attendance counts, degree catalogue rows, earned credits by course group, prerequisites, and program course catalogs) are kept on the device. The IRAS display name and student ID are kept only so the app can show whose snapshot is loaded. CGPA, NID, family, financial, address, email, photo, and other students' data are dropped.
 >
 > The extension makes no background or repeated requests. The student can transfer the sanitized snapshot only to the local IUB Genex `/import` page in the same browser, or export it as a JSON file; nothing is uploaded to a server. The extension is unaffiliated with IUB and shows an unofficial notice. Please let me know if this is acceptable, or whether you require changes, approved endpoints, or rate limits.
 >
@@ -157,5 +159,6 @@ The earlier request described passive capture only. If sending a follow-up, disc
 2. **Done:** extension v0.3.0–v0.3.1 direct sync from the popup (local credentials/token in memory only, fixed IRAS endpoints, sender-restricted), with sync helper tests. v0.3.1 adds the IRAS `Referer` rule, serialized capture writes that ignore unexpected response shapes, a bridge content script that survives client-side navigation, live `/import` and popup refreshes, and a persisted "last IRAS import" date/time shown on `/import` and the dashboard.
 3. **Done:** partial wiring — `/attendance` can merge in-progress registered course counts (titles filled from offered sections when possible, missing titles marked, planned totals user-edited); `/advisor` shows advisor names and requirement rows from the saved catalogue; `/import` previews registered courses and catalogue rows.
 4. **Done (v0.4.0):** expanded sync to credits by course group, prerequisites, and Foundation/Major catalogs; graded registered rows merge deterministically into `/grades` (registered row → catalog → offered fallback, explicit gaps, edit form), `/cgpa` and `/` compute CGPA locally from saved rows, `/attendance` resolves titles from the catalog, `/advisor` shows credit totals, prerequisites, and catalog courses, `/faculty` lists offered-section faculty names, and `/import` previews all datasets.
-5. **Next:** test direct sync on the maintainer's own account in a real Chromium browser, including the new endpoints' live wrappers/shapes, check failure messages/timeouts/profile response, then reload the updated extension and refresh open IRAS/IUB Genex tabs.
-6. **Deferred:** faculty evaluation / registration status; mobile/Apple no-extension flow (planned: manual entry or transferring an exported bridge JSON from a supported desktop browser); moderation bot for community features (planned/documented only).
+5. **Done (v0.4.2):** attendance selects the latest registered semester with class counts (including graded rows) and dedupes courses inside that semester; direct sync stores the whitelisted profile display name/student ID and shows it on Home, `/import`, and the extension popup; extension detection retries longer on onboarding and `/import`.
+6. **Next:** test direct sync on the maintainer's own account in a real Chromium browser, including the new endpoints' live wrappers/shapes, check failure messages/timeouts/profile response, then reload the updated extension and refresh open IRAS/IUB Genex tabs.
+7. **Deferred:** faculty evaluation / registration status; mobile/Apple no-extension flow (planned: manual entry or transferring an exported bridge JSON from a supported desktop browser); moderation bot for community features (planned/documented only).

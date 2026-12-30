@@ -13,6 +13,44 @@ function cleanText(value, max = MAX_TEXT) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
+function cleanDisplayText(value, max) {
+  return typeof value === "string"
+    ? value
+        .replace(/[\u0000-\u001f\u007f]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, max)
+    : "";
+}
+
+const PROFILE_ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
+
+/**
+ * Whitelists the two profile fields the app displays: the student's IRAS
+ * display name and student ID. Everything else in the profile response
+ * (email, phone, address, photo URL, tokens, etc.) is dropped.
+ */
+export function sanitizeProfile(payload) {
+  const data = Array.isArray(payload?.data)
+    ? payload.data[0]
+    : (payload?.data ?? payload);
+  if (!isRecord(data)) return { studentName: "", studentId: null };
+  const rawId =
+    typeof data.userId === "string" || typeof data.userId === "number"
+      ? String(data.userId).trim()
+      : "";
+  const rawName =
+    data.fullName ??
+    data.userFullName ??
+    data.firstName ??
+    data.studentName ??
+    "";
+  return {
+    studentName: cleanDisplayText(rawName, 80),
+    studentId: PROFILE_ID_RE.test(rawId) ? rawId : null,
+  };
+}
+
 function cleanNumber(value) {
   const parsed =
     typeof value === "number"
@@ -162,7 +200,7 @@ export function sanitizeRegisteredCourses(payload) {
 /**
  * Whitelists degree-requirement rows from
  * `/api/v1/registration/student-catelogue-requirment/{id}`.
- * Student identifiers, CGPA, aid flags, and catalog IDs are never kept.
+ * Row-level student identifiers, CGPA, aid flags, and catalog IDs are dropped.
  */
 export function sanitizeCatalogue(payload) {
   const { list, recognized } = extractList(payload, ["data"]);
@@ -201,8 +239,10 @@ export function sanitizeCatalogue(payload) {
 /**
  * Whitelists earned-credit totals from
  * `/api/v1/administration/student-course-group-credit/{id}`.
- * `studentId` and the official `cgpa` are never stored; CGPA is computed in the
- * app from fetched grades and credits.
+ * Row-level `studentId` and the official `cgpa` are dropped; CGPA is computed
+ * in the app from fetched grades and credits. The profile endpoint's display
+ * name/student ID are kept separately only so the app can show whose snapshot
+ * is loaded.
  */
 export function sanitizeCourseGroupCredits(payload) {
   const { list, recognized } = extractList(payload, ["data"]);
@@ -309,9 +349,10 @@ export function buildBridgeBundle({
   courseGroupCredits = [],
   prerequisites = [],
   catalogCourses = [],
+  profile = null,
   capturedAt = new Date().toISOString(),
 } = {}) {
-  return {
+  const bundle = {
     source: BRIDGE_SOURCE,
     version: BRIDGE_VERSION,
     capturedAt,
@@ -322,4 +363,13 @@ export function buildBridgeBundle({
     prerequisites,
     catalogCourses,
   };
+  if (profile && typeof profile === "object") {
+    const studentName = cleanDisplayText(profile.studentName, 80);
+    const rawId = cleanDisplayText(profile.studentId, 32);
+    const studentId = PROFILE_ID_RE.test(rawId) ? rawId : "";
+    if (studentName || studentId) {
+      bundle.profile = { studentName, studentId };
+    }
+  }
+  return bundle;
 }

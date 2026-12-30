@@ -289,6 +289,43 @@ describe("parseIrasBridgeBundle", () => {
     expect(Number.isNaN(new Date(result.bundle.capturedAt).getTime())).toBe(false);
   });
 
+  it("accepts the optional fetched IRAS profile and drops extra profile fields", () => {
+    const raw = {
+      ...validBundle(),
+      profile: {
+        studentName: "  Demo   Student ",
+        studentId: " 2211234 ",
+        email: "secret@example.com",
+        photo: "https://example.test/photo.jpg",
+        token: "secret",
+      },
+    };
+    const result = parseIrasBridgeBundle(raw);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.bundle.profile).toEqual({
+      studentName: "Demo Student",
+      studentId: "2211234",
+    });
+    const text = JSON.stringify(result.bundle);
+    expect(text).not.toContain("secret");
+    expect(text).not.toContain("example.com");
+    expect(text).not.toContain("photo.jpg");
+  });
+
+  it("omits the profile when it is missing or empty", () => {
+    const missing = parseIrasBridgeBundle(validBundle());
+    expect(missing.ok).toBe(true);
+    if (missing.ok) expect(missing.bundle).not.toHaveProperty("profile");
+
+    const empty = parseIrasBridgeBundle({
+      ...validBundle(),
+      profile: { studentName: "   ", studentId: "" },
+    });
+    expect(empty.ok).toBe(true);
+    if (empty.ok) expect(empty.bundle).not.toHaveProperty("profile");
+  });
+
   it("rejects a version 2 bundle with non-array new lists", () => {
     const raw = { ...validBundle(), prerequisites: { data: [] } };
     const result = parseIrasBridgeBundle(raw);
@@ -505,7 +542,7 @@ const currentBundle = (): IrasBridgeBundle => ({
 });
 
 describe("selectCurrentRegisteredCourses", () => {
-  it("keeps blank-grade rows and the latest row per course", () => {
+  it("keeps the latest row per course inside the selected semester", () => {
     const current = selectCurrentRegisteredCourses(currentBundle());
     expect(current.map((row) => row.courseId)).toEqual([
       "CSE 201",
@@ -519,12 +556,154 @@ describe("selectCurrentRegisteredCourses", () => {
       attended: 6,
     });
   });
+
+  it("selects the latest registered semester with class counts instead of filtering by blank grade", () => {
+    const bundle = validBundle();
+    bundle.registeredCourses = [
+      {
+        courseId: "CSE 210",
+        section: 1,
+        semester: "Spring 2026",
+        grade: "B",
+        held: 30,
+        attended: 20,
+        classTime: "ST: 08:00-09:30",
+      },
+      {
+        courseId: "CSE 216",
+        section: 1,
+        semester: "Autumn 2026",
+        grade: "A",
+        held: 33,
+        attended: 32,
+        classTime: "ST: 09:40-11:10",
+      },
+      {
+        courseId: "CSE 210",
+        section: 1,
+        semester: "Autumn 2026",
+        grade: "A",
+        held: 35,
+        attended: 33,
+        classTime: "MW: 11:20-12:50",
+      },
+      {
+        courseId: "MAT 251",
+        section: 2,
+        semester: "Autumn 2026",
+        grade: "A",
+        held: 23,
+        attended: 21,
+        classTime: "SR: 10:00-11:30",
+      },
+      {
+        courseId: "CSE 317",
+        section: 1,
+        semester: "Autumn 2026",
+        grade: "A-",
+        held: 21,
+        attended: 17,
+        classTime: "MW: 08:00-09:30",
+      },
+      {
+        courseId: "CSE 210",
+        section: 2,
+        semester: "Summer 2025",
+        grade: "F",
+        held: 1,
+        attended: null,
+        classTime: "",
+      },
+    ];
+
+    const selected = selectCurrentRegisteredCourses(bundle);
+    expect(selected.map((row) => row.courseId)).toEqual([
+      "CSE 216",
+      "CSE 210",
+      "MAT 251",
+      "CSE 317",
+    ]);
+    expect(selected.every((row) => row.semester === "Autumn 2026")).toBe(true);
+    expect(selected.find((row) => row.courseId === "CSE 210")).toMatchObject({
+      held: 35,
+      attended: 33,
+    });
+
+    const result = buildIrasAttendanceCandidates(bundle);
+    expect(result.semester).toBe("Autumn 2026");
+    expect(result.skipped).toBe(0);
+    expect(result.candidates.map((row) => row.courseId)).toEqual([
+      "CSE 216",
+      "CSE 210",
+      "MAT 251",
+      "CSE 317",
+    ]);
+  });
+
+  it("prefers a row with usable counts when a course repeats inside the latest semester", () => {
+    const bundle = validBundle();
+    bundle.registeredCourses = [
+      {
+        courseId: "CSE 216",
+        section: 2,
+        semester: "Autumn 2026",
+        grade: "A",
+        held: 30,
+        attended: 28,
+        classTime: "ST: 09:40-11:10",
+      },
+      {
+        courseId: "CSE 216",
+        section: 1,
+        semester: "Autumn 2026",
+        grade: "A",
+        held: null,
+        attended: null,
+        classTime: "ST: 09:40-11:10",
+      },
+    ];
+    const selected = selectCurrentRegisteredCourses(bundle);
+    expect(selected).toHaveLength(1);
+    expect(selected[0]).toMatchObject({
+      section: 2,
+      held: 30,
+      attended: 28,
+    });
+  });
+
+  it("falls back to the latest earlier semester with counts when the newest rows have none", () => {
+    const bundle = validBundle();
+    bundle.registeredCourses = [
+      {
+        courseId: "CSE 390",
+        section: 1,
+        semester: "Spring 2027",
+        grade: "",
+        held: null,
+        attended: null,
+        classTime: "TBA",
+      },
+      {
+        courseId: "CSE 317",
+        section: 1,
+        semester: "Autumn 2026",
+        grade: "A-",
+        held: 21,
+        attended: 17,
+        classTime: "MW: 08:00-09:30",
+      },
+    ];
+    const result = buildIrasAttendanceCandidates(bundle);
+    expect(result.semester).toBe("Autumn 2026");
+    expect(result.candidates.map((row) => row.courseId)).toEqual(["CSE 317"]);
+  });
 });
 
 describe("buildIrasAttendanceCandidates", () => {
-  it("maps in-progress rows, fills titles from offered sections and catalog, and reports gaps", () => {
-    const { candidates, skipped, missingTitles } =
+  it("maps usable rows, fills titles from offered sections and catalog, and reports gaps", () => {
+    const { candidates, skipped, missingTitles, semester } =
       buildIrasAttendanceCandidates(currentBundle());
+    expect(semester).toBe("Spring 2027");
     expect(skipped).toBe(2);
     expect(missingTitles).toBe(0);
     expect(candidates).toEqual([
