@@ -255,7 +255,7 @@ export default function RoutinePage() {
             )
             .find(
               (section): section is Section =>
-                Boolean(section) && clashes(requestedSection, section),
+                section !== undefined && clashes(requestedSection, section),
             )
         : undefined;
 
