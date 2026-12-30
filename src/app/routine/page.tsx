@@ -6,8 +6,11 @@ import {
   CalendarDays,
   Check,
   Clock3,
+  Download,
   Layers,
+  Plus,
   RotateCcw,
+  Search,
   Sparkles,
   TriangleAlert,
 } from "lucide-react";
@@ -15,6 +18,7 @@ import { PageHeader } from "@/components/page-header";
 import { WeeklyGrid } from "@/components/weekly-grid";
 import {
   backupSectionsFor,
+  clashes,
   generateRoutines,
   parseTime,
   passesPrefs,
@@ -23,8 +27,12 @@ import {
 } from "@/lib/routine";
 import {
   DEFAULT_SECTIONS,
-  DEFAULT_SELECTED_COURSES,
 } from "@/lib/routine-data";
+import {
+  buildCoursePlanCsv,
+  buildCoursePlanSvg,
+  getCoursePlanKey,
+} from "@/lib/course-plan";
 import {
   irasBundleToSections,
   parseIrasBridgeBundle,
@@ -80,11 +88,22 @@ export default function RoutinePage() {
     STORAGE_KEYS.irasBundle,
     null,
   );
-  const [selected, setSelected] =
-    useState<string[]>(DEFAULT_SELECTED_COURSES);
+  const [storedPlanNames, setStoredPlanNames] = useStoredState<
+    Record<string, string>
+  >(STORAGE_KEYS.routinePlanNames, {});
+  const [sectionChoices, setSectionChoices] = useStoredState<
+    Record<string, string>
+  >(STORAGE_KEYS.routineSectionChoices, {});
+  const [selected, setSelected] = useStoredState<string[]>(
+    STORAGE_KEYS.routineSelectedCourses,
+    [],
+  );
   const [earliestStart, setEarliestStart] = useState("");
   const [daysOff, setDaysOff] = useState<string[]>([]);
   const [routineIndex, setRoutineIndex] = useState(0);
+  const [optionLimit, setOptionLimit] = useState(1);
+  const [includeAlternatives, setIncludeAlternatives] = useState(false);
+  const [courseSearch, setCourseSearch] = useState("");
 
   const importedBundle = useMemo(() => {
     if (!storedReady || !storedBundle) return null;
@@ -132,9 +151,10 @@ export default function RoutinePage() {
     () => ({
       earliestStart: earliestStart ? Number(earliestStart) : null,
       daysOff,
-      limit: 8,
+      limit: optionLimit + 1,
+      sectionChoices: includeAlternatives ? {} : sectionChoices,
     }),
-    [earliestStart, daysOff],
+    [earliestStart, daysOff, includeAlternatives, optionLimit, sectionChoices],
   );
 
   const routines = useMemo(
@@ -142,18 +162,46 @@ export default function RoutinePage() {
     [allSections, activeSelected, prefs],
   );
 
+  const hasMoreOptions = routines.length > optionLimit;
+  const visibleRoutines = routines.slice(0, optionLimit);
+  const canAddOption = includeAlternatives
+    ? hasMoreOptions
+    : generateRoutines(allSections, activeSelected, {
+        ...prefs,
+        sectionChoices: {},
+        limit: 2,
+      }).length > 1;
   const activeIndex = Math.min(
     routineIndex,
-    Math.max(0, routines.length - 1),
+    Math.max(0, visibleRoutines.length - 1),
   );
-  const activeRoutine = routines[activeIndex];
-  const backups = useMemo(
-    () =>
-      activeRoutine
-        ? backupSectionsFor(activeRoutine, allSections, prefs)
-        : [],
-    [activeRoutine, allSections, prefs],
-  );
+  const activeRoutine = visibleRoutines[activeIndex];
+  const activePlanKey = activeRoutine
+    ? getCoursePlanKey(activeRoutine)
+    : "";
+  const activePlanName = activeRoutine
+    ? storedPlanNames[activePlanKey]?.trim() || `Option ${activeIndex + 1}`
+    : "";
+  const visibleCatalog = useMemo(() => {
+    const query = courseSearch.trim().toLowerCase();
+    if (!query) return catalog;
+    return catalog.filter(
+      (course) =>
+        course.courseId.toLowerCase().includes(query) ||
+        course.courseName.toLowerCase().includes(query) ||
+        course.sections.some((section) =>
+          [
+            section.section,
+            section.time,
+            section.faculty,
+            section.seats,
+          ].some((value) => String(value).toLowerCase().includes(query)),
+        ),
+    );
+  }, [catalog, courseSearch]);
+  const backups = activeRoutine
+    ? backupSectionsFor(activeRoutine, allSections, prefs)
+    : [];
 
   const selectedCredits = useMemo(
     () =>
@@ -169,21 +217,65 @@ export default function RoutinePage() {
         (course) =>
           activeSelected.includes(course.courseId) &&
           !course.sections.some(
-            (section) => section.seats > 0 && passesPrefs(section, prefs),
+            (section) =>
+              section.seats > 0 &&
+              passesPrefs(section, prefs) &&
+              (!sectionChoices[course.courseId] ||
+                sectionChoices[course.courseId] === section.id),
           ),
       ),
-    [catalog, activeSelected, prefs],
+    [catalog, activeSelected, prefs, sectionChoices],
   );
 
-  function toggleCourse(courseId: string) {
-    setSelected((current) => {
-      const valid = current.filter((id) =>
-        catalog.some((course) => course.courseId === id),
+  function toggleSectionChoice(courseId: string, sectionId: string) {
+    const currentChoice = sectionChoices[courseId];
+    const courseIsSelected = activeSelected.includes(courseId);
+    const currentChoiceIsAvailable = allSections.some(
+      (section) => section.courseId === courseId && section.id === currentChoice,
+    );
+    if (courseIsSelected && currentChoice === sectionId) {
+      setIncludeAlternatives(false);
+      setSelected((current) => current.filter((id) => id !== courseId));
+      setSectionChoices((current) => {
+        const next = { ...current };
+        delete next[courseId];
+        return next;
+      });
+    } else if (!courseIsSelected || !currentChoiceIsAvailable) {
+      const requestedSection = allSections.find(
+        (section) => section.courseId === courseId && section.id === sectionId,
       );
-      return valid.includes(courseId)
-        ? valid.filter((id) => id !== courseId)
-        : [...valid, courseId];
-    });
+      const conflictingSection = requestedSection
+        ? activeSelected
+            .filter((id) => id !== courseId)
+            .map((id) =>
+              allSections.find(
+                (section) => section.id === sectionChoices[id],
+              ) ?? routines[0]?.find((section) => section.courseId === id),
+            )
+            .find(
+              (section): section is Section =>
+                Boolean(section) && clashes(requestedSection, section),
+            )
+        : undefined;
+
+      if (requestedSection && conflictingSection) {
+        window.alert(
+          `Course clash: ${requestedSection.courseId} Section ${requestedSection.section} (${formatTimeLabel(requestedSection.time)}) overlaps with ${conflictingSection.courseId} Section ${conflictingSection.section} (${formatTimeLabel(conflictingSection.time)}). This section was not added.`,
+        );
+        return;
+      }
+
+      setIncludeAlternatives(false);
+      setOptionLimit(1);
+      setSelected((current) =>
+        current.includes(courseId) ? current : [...current, courseId],
+      );
+      setSectionChoices((current) => ({
+        ...current,
+        [courseId]: sectionId,
+      }));
+    }
     setRoutineIndex(0);
   }
 
@@ -197,10 +289,63 @@ export default function RoutinePage() {
   }
 
   function resetPreferences() {
-    setSelected(importedBundle ? [] : DEFAULT_SELECTED_COURSES);
+    setSelected([]);
     setEarliestStart("");
     setDaysOff([]);
+    setSectionChoices({});
     setRoutineIndex(0);
+    setOptionLimit(1);
+    setIncludeAlternatives(false);
+    setCourseSearch("");
+  }
+
+  function addPlanOption() {
+    if (!canAddOption || visibleRoutines.length >= 100) return;
+    if (!includeAlternatives) {
+      setIncludeAlternatives(true);
+      setSectionChoices({});
+      setOptionLimit(2);
+      setRoutineIndex(1);
+      return;
+    }
+    setRoutineIndex(visibleRoutines.length);
+    setOptionLimit((current) => Math.min(current + 1, 100));
+  }
+
+  function getPlanName(routine: Section[], index: number) {
+    return (
+      storedPlanNames[getCoursePlanKey(routine)]?.trim() || `Option ${index + 1}`
+    );
+  }
+
+  function downloadActivePlan(format: "csv" | "svg") {
+    if (!activeRoutine) return;
+    const name = activePlanName || `Option ${activeIndex + 1}`;
+    const createdAt = new Date().toLocaleString();
+    const contents =
+      format === "csv"
+        ? buildCoursePlanCsv(name, activeRoutine, createdAt)
+        : buildCoursePlanSvg(name, activeRoutine, createdAt);
+    const blob = new Blob(
+      [contents],
+      {
+        type:
+          format === "csv"
+            ? "text/csv;charset=utf-8"
+            : "image/svg+xml;charset=utf-8",
+      },
+    );
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const safeName =
+      name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") ||
+      `option-${activeIndex + 1}`;
+    link.href = url;
+    link.download = `iub-genex-${safeName}.${format}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   const unknownSections = activeRoutine
@@ -211,13 +356,13 @@ export default function RoutinePage() {
     <div>
       <PageHeader
         eyebrow="Planner"
-        title="Routine builder"
+        title="Course Planning"
         description={
           importedBundle
-            ? "Pick courses and generate clash-free weekly grids from your saved IRAS import. Times use the observed day codes: Sat–Thu, with R = Thursday."
+            ? "Choose courses from your saved IRAS offers and compare clash-free weekly plans. Times use the observed day codes: Sat–Thu, with R = Thursday."
             : DEFAULT_SECTIONS.length > 0
-              ? "Pick courses and generate clash-free weekly grids from the demo catalog. Times use the observed day codes: Sat–Thu, with R = Thursday."
-              : "Import your current offered sections from IRAS to build a clash-free routine. You can upload a bridge JSON file if you do not have the browser extension."
+              ? "Choose courses from the demo catalog and compare clash-free weekly plans. Times use the observed day codes: Sat–Thu, with R = Thursday."
+              : "Import your current offered sections from IRAS to build and download a course plan."
         }
         actions={
           <>
@@ -244,7 +389,7 @@ export default function RoutinePage() {
         <section className="card-soft mb-5 flex flex-wrap items-center justify-between gap-3 p-4">
           <p className="text-xs leading-5 text-ink-2">
             No live sections are saved in this browser yet. Import your own
-            IRAS snapshot to populate the routine builder.
+            IRAS snapshot to populate Course Planning.
           </p>
           <Link href="/import" className="btn btn-secondary px-3 py-2 text-xs">
             Open IRAS import
@@ -267,9 +412,28 @@ export default function RoutinePage() {
                 {activeSelected.length} · {selectedCredits} cr
               </span>
             </div>
+            <p className="mt-2 text-[10px] leading-4 text-muted">
+              Open a course and select one section to add it to your plan.
+              Click the selected section again to remove it.
+            </p>
+
+            <label className="relative mt-4 block">
+              <span className="sr-only">Search offered courses</span>
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+              />
+              <input
+                type="search"
+                value={courseSearch}
+                onChange={(event) => setCourseSearch(event.target.value)}
+                placeholder="Search course, section, time, or faculty"
+                className="input pl-9"
+              />
+            </label>
 
             <div className="mt-3.5 space-y-2">
-              {catalog.map((course) => {
+              {visibleCatalog.map((course) => {
                 const active = activeSelected.includes(course.courseId);
                 const openCount = course.sections.filter(
                   (section) => section.seats > 0 && passesPrefs(section, prefs),
@@ -277,51 +441,142 @@ export default function RoutinePage() {
                 const totalOpen = course.sections.filter(
                   (section) => section.seats > 0,
                 ).length;
+                const preferredSectionId = sectionChoices[course.courseId];
+                const preferredSection = course.sections.find(
+                  (section) => section.id === preferredSectionId,
+                );
                 return (
-                  <button
+                  <div
                     key={course.courseId}
-                    type="button"
-                    onClick={() => toggleCourse(course.courseId)}
-                    aria-pressed={active}
                     className={cn(
-                      "flex w-full items-start gap-3 rounded-2xl border p-3 text-left transition",
-                      active
-                        ? "border-brand bg-brand-soft"
-                        : "border-line bg-surface-2 hover:border-line-strong hover:bg-surface-3",
+                      "overflow-hidden rounded-2xl border bg-surface-2",
+                      active ? "border-brand" : "border-line",
                     )}
                   >
-                    <span
+                    <div
                       className={cn(
-                        "mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border transition",
-                        active
-                          ? "border-brand bg-brand text-white"
-                          : "border-line-strong bg-surface text-transparent",
+                        "flex items-start gap-3 p-3",
+                        active && "bg-brand-soft",
                       )}
                     >
-                      <Check className="h-3 w-3" strokeWidth={3} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono text-[11px] font-bold text-brand">
-                          {course.courseId}
-                        </span>
-                        {course.kind === "Lab" && (
-                          <span className="badge px-1.5 py-0 text-[9px]">
-                            Lab
+                      <div className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-[11px] font-bold text-brand">
+                            {course.courseId}
                           </span>
-                        )}
-                      </span>
-                      <span className="mt-0.5 block truncate text-sm font-medium text-ink">
-                        {course.courseName}
-                      </span>
-                      <span className="mt-0.5 block text-[11px] text-muted">
-                        {course.credit} cr · {openCount} of {totalOpen} open
-                        section{totalOpen === 1 ? "" : "s"} fit filters
-                      </span>
-                    </span>
-                  </button>
+                          {course.kind === "Lab" && (
+                            <span className="badge px-1.5 py-0 text-[9px]">
+                              Lab
+                            </span>
+                          )}
+                        </span>
+                        <span className="mt-0.5 block truncate text-sm font-medium text-ink">
+                          {course.courseName}
+                        </span>
+                        <span className="mt-0.5 block text-[11px] text-muted">
+                          {course.credit} cr · {openCount} of {totalOpen} open
+                          section{totalOpen === 1 ? "" : "s"} fit filters
+                        </span>
+                      </div>
+                      {active && preferredSectionId && (
+                        <span className="badge badge-brand">
+                          {preferredSection
+                            ? `Section ${preferredSection.section}`
+                            : "Section unavailable"}
+                        </span>
+                      )}
+                    </div>
+                    <details className="border-t border-line">
+                      <summary className="cursor-pointer px-3 py-2 text-[11px] font-medium text-brand">
+                        {active && preferredSectionId
+                          ? preferredSection
+                            ? `Selected: Section ${preferredSection.section} · click to remove`
+                            : "Saved section unavailable · choose another open section"
+                          : `View ${course.sections.length} offered section${
+                              course.sections.length === 1 ? "" : "s"
+                            }`}
+                      </summary>
+                      <div className="space-y-2 px-3 pb-3">
+                        {course.sections.map((section) => {
+                          const chosen = preferredSectionId === section.id;
+                          const lockedToAnother =
+                            active &&
+                            Boolean(preferredSection) &&
+                            !chosen;
+                          const filtered =
+                            section.seats > 0 &&
+                            !passesPrefs(section, prefs);
+
+                          return (
+                            <div
+                              key={section.id}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface p-2.5"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-[11px] font-semibold text-ink">
+                                  Section {section.section} ·{" "}
+                                  {formatTimeLabel(section.time)}
+                                </p>
+                                <p className="mt-0.5 truncate text-[10px] text-muted">
+                                  {section.faculty || "Faculty not listed"} ·{" "}
+                                  {section.credit} credits · {section.kind}
+                                </p>
+                              </div>
+                              <span
+                                className={
+                                  section.seats > 0
+                                    ? "badge badge-success"
+                                    : "badge badge-warning"
+                                }
+                              >
+                                {section.seats > 0
+                                  ? `${section.seats} seats available`
+                                  : "Full"}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={
+                                  !chosen &&
+                                  (section.seats <= 0 ||
+                                    filtered ||
+                                    lockedToAnother)
+                                }
+                                onClick={() =>
+                                  toggleSectionChoice(
+                                    course.courseId,
+                                    section.id,
+                                  )
+                                }
+                                aria-pressed={chosen}
+                                className={
+                                  chosen
+                                    ? "btn btn-primary px-2.5 py-1.5 text-[10px]"
+                                    : "btn btn-secondary px-2.5 py-1.5 text-[10px]"
+                                }
+                              >
+                                {chosen
+                                  ? "Selected · click to remove"
+                                  : lockedToAnother
+                                    ? `Deselect Section ${preferredSection?.section} first`
+                                    : section.seats <= 0
+                                      ? "Full"
+                                      : filtered
+                                        ? "Filtered by preferences"
+                                        : "Select section"}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </details>
+                  </div>
                 );
               })}
+              {visibleCatalog.length === 0 && (
+                <p className="rounded-xl border border-dashed border-line-strong p-4 text-center text-xs text-muted">
+                  No offered courses match that search.
+                </p>
+              )}
             </div>
           </section>
 
@@ -398,7 +653,7 @@ export default function RoutinePage() {
                 <p className="mt-1 max-w-sm text-sm text-muted">
                   {catalog.length === 0
                     ? "Import your current offered sections from IRAS first."
-                    : "Select courses on the left to generate clash-free routine options instantly."}
+                    : "Select courses on the left to generate clash-free plan options instantly."}
                 </p>
               </div>
             </section>
@@ -409,22 +664,21 @@ export default function RoutinePage() {
               <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
               <div>
                 <p className="text-sm font-semibold text-ink">
-                  Some selected courses have no section matching your filters
+                  Some selected courses have no section matching your choice or filters
                 </p>
                 <p className="mt-1 text-xs leading-5 text-muted">
                   {unavailable.map((course) => course.courseId).join(", ")}.
-                  Relax the earliest start time or remove a day off to include
-                  them.
+                  Choose another open section or relax the current preferences.
                 </p>
               </div>
             </div>
           )}
 
-          {activeSelected.length > 0 && routines.length === 0 && (
+          {activeSelected.length > 0 && visibleRoutines.length === 0 && (
             <section className="card p-8 text-center">
               <TriangleAlert className="mx-auto mb-3 h-8 w-8 text-warning" />
               <h2 className="text-base font-semibold text-ink">
-                No clash-free routine found
+                No clash-free plan found
               </h2>
               <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-muted">
                 Try unselecting a course, relaxing the earliest start time, or
@@ -441,11 +695,11 @@ export default function RoutinePage() {
                   <div>
                     <p className="eyebrow">Generated</p>
                     <h2 className="mt-0.5 text-lg font-semibold tracking-tight text-ink">
-                      Your routine
+                      {activePlanName}
                     </h2>
                     <p className="mt-1 text-xs text-muted">
-                      {routines.length} clash-free option
-                      {routines.length === 1 ? "" : "s"} found ·{" "}
+                      {visibleRoutines.length}{hasMoreOptions ? "+" : ""} clash-free option
+                      {visibleRoutines.length === 1 && !hasMoreOptions ? "" : "s"} found ·{" "}
                       {activeRoutine.length} section
                       {activeRoutine.length === 1 ? "" : "s"} ·{" "}
                       {selectedCredits} credits
@@ -463,26 +717,83 @@ export default function RoutinePage() {
                   </div>
                 </div>
 
-                {routines.length > 1 && (
-                  <div className="flex flex-wrap gap-1.5 border-b border-line px-5 py-3">
-                    {routines.map((_, index) => (
+                <div className="space-y-3 border-b border-line px-5 py-3">
+                  <div>
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                        Plan options
+                      </p>
                       <button
-                        key={index}
                         type="button"
-                        onClick={() => setRoutineIndex(index)}
-                        aria-pressed={activeIndex === index}
-                        className={cn(
-                          "rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition",
-                          activeIndex === index
-                            ? "border-brand bg-brand-soft text-brand"
-                            : "border-line bg-surface-2 text-muted hover:text-ink",
-                        )}
+                        onClick={addPlanOption}
+                        disabled={!hasMoreOptions || visibleRoutines.length >= 100}
+                        className="btn btn-secondary px-2.5 py-1.5 text-[10px] disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        Option {index + 1}
+                        <Plus className="h-3.5 w-3.5" /> Add option
                       </button>
-                    ))}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {visibleRoutines.map((routine, index) => (
+                        <button
+                          key={getCoursePlanKey(routine)}
+                          type="button"
+                          onClick={() => setRoutineIndex(index)}
+                          aria-pressed={activeIndex === index}
+                          className={cn(
+                            "rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition",
+                            activeIndex === index
+                              ? "border-brand bg-brand-soft text-brand"
+                              : "border-line bg-surface-2 text-muted hover:text-ink",
+                          )}
+                        >
+                          {getPlanName(routine, index)}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                )}
+                  <div className="flex flex-wrap items-end gap-3">
+                    <label className="min-w-[200px] flex-1">
+                      <span className="mb-1.5 block text-[11px] font-medium text-ink-2">
+                        Rename this plan
+                      </span>
+                      <input
+                        type="text"
+                        maxLength={40}
+                        value={
+                          storedPlanNames[activePlanKey] ??
+                          `Option ${activeIndex + 1}`
+                        }
+                        onChange={(event) => {
+                          const name = event.currentTarget.value;
+                          setStoredPlanNames((current) => ({
+                            ...current,
+                            [activePlanKey]: name,
+                          }));
+                        }}
+                        className="input"
+                        aria-label="Rename this course plan"
+                      />
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => downloadActivePlan("csv")}
+                        className="btn btn-secondary"
+                      >
+                        <Download className="h-4 w-4" />
+                        Download CSV
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => downloadActivePlan("svg")}
+                        className="btn btn-secondary"
+                      >
+                        <Download className="h-4 w-4" />
+                        Download image (SVG)
+                      </button>
+                    </div>
+                  </div>
+                </div>
 
                 {unknownSections.length > 0 && (
                   <div className="mx-5 mt-4 flex items-start gap-2.5 rounded-xl border border-[color-mix(in_srgb,var(--warning)_28%,transparent)] bg-[color-mix(in_srgb,var(--warning)_8%,transparent)] px-3 py-2.5">
@@ -509,7 +820,7 @@ export default function RoutinePage() {
 
                 <div className="border-t border-line p-5">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
-                    Chosen sections
+                    Selected sections
                   </h3>
                   <div className="mt-3 grid gap-2 sm:grid-cols-2">
                     {activeRoutine.map((section) => (
@@ -548,8 +859,8 @@ export default function RoutinePage() {
                   </h2>
                 </div>
                 <p className="mt-1 text-xs text-muted">
-                  Other open sections for each chosen course that do not clash
-                  with the rest of this routine.
+                  Other open sections for each selected course that do not
+                  clash with the rest of this plan.
                 </p>
                 <div className="mt-4 space-y-3">
                   {backups.map((backup) => (

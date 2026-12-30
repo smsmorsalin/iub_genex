@@ -29,7 +29,7 @@ export default function PrivacyPage() {
             credits by course group, prerequisites, and program catalog rows in
             browser session storage. When transferred to IUB Genex, the
             snapshot is saved in this browser&apos;s local storage, and graded
-            rows are merged into your saved grade records there. Official CGPA
+            rows replace your saved grade records there. Official CGPA
             and student IDs are never kept. The snapshot is not uploaded to an
             IUB Genex server.
           </p>

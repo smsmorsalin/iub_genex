@@ -8,6 +8,8 @@ import {
   mergeIrasAttendance,
   mergeIrasGrades,
   parseIrasBridgeBundle,
+  replaceIrasAttendance,
+  replaceIrasGrades,
   selectCurrentRegisteredCourses,
   summarizeIrasBundle,
   type IrasBridgeBundle,
@@ -822,5 +824,84 @@ describe("mergeIrasGrades", () => {
     expect(twice.added).toBe(0);
     expect(twice.updated).toBe(1);
     expect(twice.records).toEqual(once.records);
+  });
+});
+
+describe("replaceIrasGrades", () => {
+  it("replaces old records cleanly in chronological order with unique IDs", () => {
+    const records = replaceIrasGrades([
+      {
+        courseId: "CSE 210",
+        title: "Electronics I",
+        credits: 3,
+        grade: "B+",
+        group: "Core Courses",
+        semester: "Autumn 2026",
+        missingTitle: false,
+        missingCredits: false,
+      },
+      {
+        courseId: "ENG 101",
+        title: "English",
+        credits: 3,
+        grade: "A-",
+        group: "Foundation Courses",
+        semester: "Spring 2025",
+        missingTitle: false,
+        missingCredits: false,
+      },
+      {
+        courseId: "CSE 210",
+        title: "Electronics I",
+        credits: 3,
+        grade: "A",
+        group: "Core Courses",
+        semester: "Autumn 2026",
+        missingTitle: false,
+        missingCredits: false,
+      },
+    ]);
+
+    expect(records.map((record) => record.code)).toEqual([
+      "ENG 101",
+      "CSE 210",
+      "CSE 210",
+    ]);
+    expect(records.every((record) => record.source === "iras")).toBe(true);
+    expect(new Set(records.map((record) => record.id)).size).toBe(
+      records.length,
+    );
+  });
+
+  it("returns an empty array when the snapshot has no graded rows", () => {
+    expect(replaceIrasGrades([])).toEqual([]);
+  });
+});
+
+describe("replaceIrasAttendance", () => {
+  it("replaces old attendance rows with the new IRAS candidates", () => {
+    const records = replaceIrasAttendance([
+      {
+        courseId: "CSE 201",
+        section: 1,
+        semester: "Autumn 2026",
+        title: "Data Structures",
+        held: 10,
+        attended: 8,
+        classTime: "ST: 08:00-09:30",
+      },
+    ]);
+
+    expect(records).toEqual([
+      {
+        id: "iras-att-CSE-201",
+        code: "CSE 201",
+        title: "Data Structures",
+        held: 10,
+        attended: 8,
+        plannedTotal: 10,
+        source: "iras",
+      },
+    ]);
   });
 });

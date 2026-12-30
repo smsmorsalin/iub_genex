@@ -61,11 +61,47 @@ export type PreviousRecord = {
   credits: number;
 };
 
+export function normalizeCourseCode(code: string): string {
+  return code.trim().toUpperCase().replace(/\s+/g, "");
+}
+
+export function semesterSortKey(semester: string): [number, number] {
+  const text = semester.toLowerCase();
+  const yearMatch = text.match(/(?:19|20)\d{2}/);
+  const year = yearMatch ? Number(yearMatch[0]) : 0;
+  let season = 0;
+  if (text.includes("spring")) season = 1;
+  else if (text.includes("summer")) season = 2;
+  else if (text.includes("autumn") || text.includes("fall")) season = 3;
+  return [year, season];
+}
+
+export function sortRecordsChronologically(
+  records: CourseRecord[],
+): CourseRecord[] {
+  return records
+    .map((record, index) => ({ record, index }))
+    .sort((a, b) => {
+      const [yearA, seasonA] = semesterSortKey(
+        a.record.semester || "Unknown semester",
+      );
+      const [yearB, seasonB] = semesterSortKey(
+        b.record.semester || "Unknown semester",
+      );
+      if (yearA !== yearB) return yearA - yearB;
+      if (seasonA !== seasonB) return seasonA - seasonB;
+      return a.index - b.index;
+    })
+    .map((entry) => entry.record);
+}
+
 /**
  * CGPA from the project guide:
  * - W and I are ignored.
  * - Retake rows pass oldGrade to replace the old grade points.
  * - Previous CGPA is treated as exact, not rounded.
+ * - Result is clamped to [0, 4] so mismatched retake inputs never produce
+ *   impossible negative or >4.00 values.
  */
 export function calculateCgpa(
   rows: CgpaRow[],
@@ -91,7 +127,7 @@ export function calculateCgpa(
   }
 
   if (credits <= 0) return 0;
-  return points / credits;
+  return Math.min(4, Math.max(0, points / credits));
 }
 
 export type LatestAttempt = {
@@ -103,7 +139,8 @@ export type LatestAttempt = {
 
 /**
  * Latest graded attempt per course code. W / I are not completed grades.
- * Array order is treated as chronological (oldest first, newest last).
+ * Records are sorted chronologically by semester first (oldest first, newest
+ * last), preserving input order when semesters tie or are unknown.
  */
 export function getLatestAttempts(records: CourseRecord[]): LatestAttempt[] {
   const map = new Map<
@@ -111,8 +148,8 @@ export function getLatestAttempts(records: CourseRecord[]): LatestAttempt[] {
     { latestGraded?: CourseRecord; latest?: CourseRecord; attempts: number }
   >();
 
-  for (const record of records) {
-    const key = record.code.trim().toUpperCase();
+  for (const record of sortRecordsChronologically(records)) {
+    const key = normalizeCourseCode(record.code);
     if (!key) continue;
     const entry = map.get(key) ?? { attempts: 0 };
     entry.attempts += 1;
@@ -123,11 +160,12 @@ export function getLatestAttempts(records: CourseRecord[]): LatestAttempt[] {
     map.set(key, entry);
   }
 
-  return Array.from(map.entries()).map(([code, entry]) => {
+  return Array.from(map.entries()).map(([, entry]) => {
     const record = entry.latestGraded ?? entry.latest;
+    const typed = record as CourseRecord;
     return {
-      code,
-      record: record as CourseRecord,
+      code: typed.code.trim().toUpperCase(),
+      record: typed,
       graded: Boolean(entry.latestGraded),
       attempts: entry.attempts,
     };
@@ -139,18 +177,23 @@ export function computeCgpaFromRecords(records: CourseRecord[]): number {
   let credits = 0;
   for (const attempt of getLatestAttempts(records)) {
     if (!attempt.graded) continue;
+    const rowCredits = Number(attempt.record.credits);
+    if (!Number.isFinite(rowCredits) || rowCredits <= 0) continue;
     const gp = gradePointOf(attempt.record.grade);
     if (gp === null) continue;
-    points += gp * attempt.record.credits;
-    credits += attempt.record.credits;
+    points += gp * rowCredits;
+    credits += rowCredits;
   }
-  return credits > 0 ? points / credits : 0;
+  return credits > 0 ? Math.min(4, Math.max(0, points / credits)) : 0;
 }
 
 export function computeGpaCredits(records: CourseRecord[]): number {
   let credits = 0;
   for (const attempt of getLatestAttempts(records)) {
-    if (attempt.graded) credits += attempt.record.credits;
+    if (!attempt.graded) continue;
+    const rowCredits = Number(attempt.record.credits);
+    if (!Number.isFinite(rowCredits) || rowCredits <= 0) continue;
+    credits += rowCredits;
   }
   return credits;
 }
@@ -159,10 +202,22 @@ export function computeEarnedCredits(records: CourseRecord[]): number {
   let credits = 0;
   for (const attempt of getLatestAttempts(records)) {
     if (!attempt.graded) continue;
+    const rowCredits = Number(attempt.record.credits);
+    if (!Number.isFinite(rowCredits) || rowCredits <= 0) continue;
     const gp = gradePointOf(attempt.record.grade);
-    if (gp !== null && gp > 0) credits += attempt.record.credits;
+    if (gp !== null && gp > 0) credits += rowCredits;
   }
   return credits;
+}
+
+export function computeMissingCreditsCount(records: CourseRecord[]): number {
+  let count = 0;
+  for (const attempt of getLatestAttempts(records)) {
+    if (!attempt.graded) continue;
+    const rowCredits = Number(attempt.record.credits);
+    if (!Number.isFinite(rowCredits) || rowCredits <= 0) count += 1;
+  }
+  return count;
 }
 
 export function computeUniqueCourses(records: CourseRecord[]): number {

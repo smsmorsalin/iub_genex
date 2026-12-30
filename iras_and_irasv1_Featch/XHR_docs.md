@@ -9,12 +9,12 @@ A web app where an IUB student picks courses and gets clash-free weekly routines
 Reference project: https://iub-course-planner.vercel.app/ (source code not seen).
 
 ## 2. Rules for the AI assistant
-- Never ask for, store or log IRAS passwords, cookies or tokens.
+- The web app/server must never ask for, store, log, or proxy IRAS passwords, cookies, or tokens. The optional unofficial Bridge extension has a user-initiated local direct-sync path; it keeps credentials in extension memory and sends them only to IRAS. Written IUB permission has not been received.
 - Never request another student's ID or data, even as a test.
 - Do not collect family, guarantor, NID, address, income, payment or profile data. The planner does not need them.
 - Use made-up data in code, tests, demos and Git.
 - Do not send student IDs or grades to an AI API.
-- Ask IUB's IT office before any live integration.
+- Ask IUB's IT office for written authorization and a supported interface. Existing extension behavior is undocumented and unapproved; these notes do not authorize access.
 - Do not guess unknown fields or endpoints. Say what is unknown.
 
 ## 3. How IRAS works

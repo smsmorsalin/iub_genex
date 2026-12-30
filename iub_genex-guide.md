@@ -8,7 +8,7 @@
 ---
 
 ## Part A. Rules (give these to every AI you use)
-1. Never ask for or store IRAS passwords, cookies or tokens.
+1. The web app and its server must never ask for, store, or proxy IRAS passwords, cookies, or tokens. The optional unofficial Bridge extension accepts the user's own credentials for one local direct-sync request; they must remain memory-only and go only to IRAS. IUB permission has not been received.
 2. Never fetch another student's data.
 3. Do not collect NID, family, address, income or payment data.
 4. Use made-up data in code, tests and Git.
@@ -22,7 +22,7 @@
 
 ### Login and data
 - Sign in with Google, limited to IUB student email (confirm the domain). This is IUB Genex's own login, not IRAS.
-- Data input, in order of building: (1) manual entry, (2) upload a JSON/course list, (3) browser extension that reads only planner data when the student clicks, **only with IUB permission**.
+- Data input: manual entry and user-controlled JSON import; the existing unofficial Bridge extension also supports passive capture and user-initiated local direct sync. IUB permission has not been received, so the integration remains at the user's risk and must not be described as approved.
 - Student can delete all their data.
 
 ### Screens (left sidebar; bottom bar or drawer on phones)

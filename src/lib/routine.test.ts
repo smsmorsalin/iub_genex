@@ -3,6 +3,7 @@ import {
   backupSectionsFor,
   clashes,
   generateRoutines,
+  getSectionHourBounds,
   hasUnknownTimes,
   parseTime,
   passesPrefs,
@@ -36,6 +37,24 @@ describe("parseTime", () => {
     expect(parseTime("TBA")).toBeNull();
     expect(parseTime("MW: 11:10-09:40")).toBeNull();
     expect(parseTime("ST: 8:00-9:30")).toBeNull();
+  });
+});
+
+describe("section hour bounds", () => {
+  it("includes the full range of early and late sections", () => {
+    expect(
+      getSectionHourBounds([
+        sample({ time: "MW: 06:30-07:30" }),
+        sample({ time: "ST: 22:30-23:10" }),
+      ]),
+    ).toEqual({ startHour: 6, endHour: 24 });
+  });
+
+  it("uses a readable default range when no section has a known time", () => {
+    expect(getSectionHourBounds([sample({ time: "TBA" })])).toEqual({
+      startHour: 8,
+      endHour: 18,
+    });
   });
 });
 
@@ -100,6 +119,19 @@ describe("generateRoutines", () => {
       daysOff: ["W"],
     });
     expect(noWednesday.map((r) => r[0].id)).toEqual(["c"]);
+  });
+
+  it("uses a chosen course section and rejects an unavailable choice", () => {
+    const chosen = generateRoutines(DEMO_SECTIONS, ["CSE 201"], {
+      sectionChoices: { "CSE 201": "cse201-3" },
+    });
+    expect(chosen.map((routine) => routine[0].id)).toEqual(["cse201-3"]);
+
+    expect(
+      generateRoutines(DEMO_SECTIONS, ["CSE 201"], {
+        sectionChoices: { "CSE 201": "missing-section" },
+      }),
+    ).toEqual([]);
   });
 
   it("returns empty when a selected course has no open section", () => {

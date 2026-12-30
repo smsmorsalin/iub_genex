@@ -32,14 +32,12 @@ import {
 } from "@/lib/site";
 import {
   buildIrasGradeCandidates,
-  mergeIrasGrades,
   parseIrasBridgeBundle,
+  replaceIrasGrades,
   summarizeIrasBundle,
   type IrasBridgeBundle,
 } from "@/lib/iras";
-import type { CourseRecord } from "@/lib/grades";
-import { DEFAULT_COURSES } from "@/lib/sample-data";
-import { STORAGE_KEYS, readStorage, useStoredState } from "@/lib/storage";
+import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
@@ -129,6 +127,12 @@ function IrasImportContent() {
   const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus>("checking");
   const [bridgeMessage, setBridgeMessage] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const savedCapturedAtRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const parsed = storedBundle ? parseIrasBridgeBundle(storedBundle) : null;
+    savedCapturedAtRef.current = parsed?.ok ? parsed.bundle.capturedAt : null;
+  }, [storedBundle]);
 
   const showImportFailure = useCallback((message: string) => {
     setErrors([message]);
@@ -147,24 +151,14 @@ function IrasImportContent() {
           STORAGE_KEYS.irasImportedAt,
           JSON.stringify(importedTime),
         );
-        // Graded IRAS rows are merged deterministically into the saved
-        // transcript so Grades, CGPA, Advice, and Home reflect the snapshot
-        // without a second manual step. Empty gaps are kept and flagged.
+        // Replace saved grades deterministically with the latest IRAS
+        // snapshot so old or stale rows never linger after a fresh import.
         const gradeBuild = buildIrasGradeCandidates(bundle);
-        if (gradeBuild.candidates.length > 0) {
-          const storedGrades = readStorage<CourseRecord[]>(
-            STORAGE_KEYS.grades,
-            DEFAULT_COURSES,
-          );
-          const existing = Array.isArray(storedGrades)
-            ? storedGrades
-            : DEFAULT_COURSES;
-          const merged = mergeIrasGrades(existing, gradeBuild.candidates);
-          window.localStorage.setItem(
-            STORAGE_KEYS.grades,
-            JSON.stringify(merged.records),
-          );
-        }
+        const replaced = replaceIrasGrades(gradeBuild.candidates);
+        window.localStorage.setItem(
+          STORAGE_KEYS.grades,
+          JSON.stringify(replaced),
+        );
       } catch {
         showImportFailure(
           "Your browser could not save this IRAS data. Check that site storage is enabled, then try again.",
@@ -218,7 +212,20 @@ function IrasImportContent() {
         return;
       }
 
+      const isSameAsSaved =
+        automatic &&
+        savedCapturedAtRef.current !== null &&
+        savedCapturedAtRef.current === result.bundle.capturedAt;
+
+      if (isSameAsSaved) {
+        setBridgeMessage(
+          "Connected to IUB Genex Bridge. Your saved snapshot is up to date.",
+        );
+        return;
+      }
+
       if (!persistBundle(result.bundle)) return;
+      savedCapturedAtRef.current = result.bundle.capturedAt;
       setPending(null);
       setErrors([]);
       setFailureMessage("");
@@ -232,9 +239,11 @@ function IrasImportContent() {
       setNotice(
         `${automatic ? "Imported" : "Updated"} automatically from IUB Genex Bridge (captured ${formatDateTime(
           result.bundle.capturedAt,
-        )}). Routine, Grades, CGPA, Attendance, and Advisor now use this snapshot.`,
+        )}). Course Planning, Grades, CGPA, Attendance, and Advisor now use this snapshot.`,
       );
-      router.push("/");
+      if (importStarted) {
+        router.push("/");
+      }
     }
 
     function probe() {
@@ -398,7 +407,7 @@ function IrasImportContent() {
     setWarnings([]);
     setFileName("");
     setNotice(
-      "Saved to this browser. Graded IRAS rows were merged into your transcript; Routine, Attendance, and Advisor can use the snapshot too.",
+      "Saved to this browser. Old grade records were replaced with the graded IRAS rows; Course Planning, Attendance, and Advisor can use the snapshot too.",
     );
     router.push("/");
   }
@@ -414,7 +423,7 @@ function IrasImportContent() {
   function removeImport() {
     if (
       !window.confirm(
-        "Remove the saved IRAS import from this browser? The Routine builder returns to the fictional demo catalog. Rows already merged into My Grades stay saved there.",
+        "Remove the saved IRAS import from this browser? Course Planning returns to the fictional demo catalog. Saved grade records stay in My Grades.",
       )
     ) {
       return;
@@ -426,7 +435,7 @@ function IrasImportContent() {
     setErrors([]);
     setFailureMessage("");
     setFileName("");
-    setNotice("Import removed. The Routine builder is back to the fictional demo catalog; saved grade records were kept.");
+    setNotice("Import removed. Course Planning is back to the fictional demo catalog; saved grade records were kept.");
   }
 
   return (
@@ -483,72 +492,74 @@ function IrasImportContent() {
               ))}
             </ol>
 
-            <div className="mt-4 flex flex-wrap gap-2">
-              {IRAS_BRIDGE_CHROME_STORE_URL && (
-                <a
-                  href={IRAS_BRIDGE_CHROME_STORE_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-primary"
-                >
-                  Install for Chrome
-                  <ArrowUpRight className="h-4 w-4" />
-                </a>
-              )}
-              {IRAS_BRIDGE_EDGE_STORE_URL && (
-                <a
-                  href={IRAS_BRIDGE_EDGE_STORE_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-primary"
-                >
-                  Install for Edge
-                  <ArrowUpRight className="h-4 w-4" />
-                </a>
-              )}
-              {!IRAS_BRIDGE_CHROME_STORE_URL &&
-                !IRAS_BRIDGE_EDGE_STORE_URL && (
-                  <PreviewExtensionDownload
-                    settingsUrl={extensionSettingsUrl}
-                  />
-                )}
-            </div>
-            {!IRAS_BRIDGE_CHROME_STORE_URL &&
-              !IRAS_BRIDGE_EDGE_STORE_URL && (
-                <p className="mt-2 text-[11px] leading-5 text-muted">
-                  The preview download still needs manual browser setup. Store
-                  install links appear here after publication.
-                </p>
-              )}
-
-            <details className="mt-4 rounded-xl border border-line bg-surface-2/40 px-3.5 py-3">
-              <summary className="cursor-pointer text-xs font-medium text-ink">
-                Preview setup guide
-              </summary>
-              <ol className="mt-3 list-decimal space-y-2 pl-4 text-[11px] leading-5 text-muted">
-                <li>
-                  Download and extract the preview ZIP.
-                </li>
-                <li>
-                  Open <code>chrome://extensions</code> or{" "}
-                  <code>edge://extensions</code>, enable Developer mode, choose
-                  Load unpacked, and select the extracted folder containing{" "}
-                  <code>manifest.json</code>.
-                </li>
-                <li>
-                  Pin the extension, return here, open its popup, and click Sync
-                  from IRAS. Keep the popup open until it finishes.
-                </li>
-              </ol>
-              {(IRAS_BRIDGE_CHROME_STORE_URL ||
-                IRAS_BRIDGE_EDGE_STORE_URL) && (
-                <div className="mt-3">
-                  <PreviewExtensionDownload
-                    settingsUrl={extensionSettingsUrl}
-                  />
+            {bridgeStatus === "unavailable" && (
+              <>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {IRAS_BRIDGE_CHROME_STORE_URL && (
+                    <a
+                      href={IRAS_BRIDGE_CHROME_STORE_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-primary"
+                    >
+                      Install for Chrome
+                      <ArrowUpRight className="h-4 w-4" />
+                    </a>
+                  )}
+                  {IRAS_BRIDGE_EDGE_STORE_URL && (
+                    <a
+                      href={IRAS_BRIDGE_EDGE_STORE_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-primary"
+                    >
+                      Install for Edge
+                      <ArrowUpRight className="h-4 w-4" />
+                    </a>
+                  )}
+                  {!IRAS_BRIDGE_CHROME_STORE_URL &&
+                    !IRAS_BRIDGE_EDGE_STORE_URL && (
+                      <PreviewExtensionDownload
+                        settingsUrl={extensionSettingsUrl}
+                      />
+                    )}
                 </div>
-              )}
-            </details>
+                {!IRAS_BRIDGE_CHROME_STORE_URL &&
+                  !IRAS_BRIDGE_EDGE_STORE_URL && (
+                    <p className="mt-2 text-[11px] leading-5 text-muted">
+                      The preview download still needs manual browser setup.
+                      Store install links appear here after publication.
+                    </p>
+                  )}
+
+                <details className="mt-4 rounded-xl border border-line bg-surface-2/40 px-3.5 py-3">
+                  <summary className="cursor-pointer text-xs font-medium text-ink">
+                    Preview setup guide
+                  </summary>
+                  <ol className="mt-3 list-decimal space-y-2 pl-4 text-[11px] leading-5 text-muted">
+                    <li>Download and extract the preview ZIP.</li>
+                    <li>
+                      Open <code>chrome://extensions</code> or{" "}
+                      <code>edge://extensions</code>, enable Developer mode,
+                      choose Load unpacked, and select the extracted folder
+                      containing <code>manifest.json</code>.
+                    </li>
+                    <li>
+                      Pin the extension, return here, open its popup, and click
+                      Sync from IRAS. Keep the popup open until it finishes.
+                    </li>
+                  </ol>
+                  {(IRAS_BRIDGE_CHROME_STORE_URL ||
+                    IRAS_BRIDGE_EDGE_STORE_URL) && (
+                    <div className="mt-3">
+                      <PreviewExtensionDownload
+                        settingsUrl={extensionSettingsUrl}
+                      />
+                    </div>
+                  )}
+                </details>
+              </>
+            )}
 
             <p
               role="status"
@@ -733,7 +744,7 @@ function IrasImportContent() {
                 <StatTile
                   label="Graded snapshot rows"
                   value={summary.gradedRegisteredCourses}
-                  hint="Merged into My Grades"
+                  hint="Saved to My Grades"
                 />
               </div>
 
@@ -741,7 +752,7 @@ function IrasImportContent() {
                 <p className="mt-3 rounded-xl border border-[color-mix(in_srgb,var(--warning)_26%,transparent)] bg-[color-mix(in_srgb,var(--warning)_8%,transparent)] px-3.5 py-2.5 text-[11px] leading-5 text-ink-2">
                   {summary.unknownTimeSections} offered section
                   {summary.unknownTimeSections === 1 ? "" : "s"} have an empty
-                  or unreadable time. The Routine builder keeps them but flags
+                  or unreadable time. Course Planning keeps them but flags
                   them as Time TBA instead of treating them as clash-free.
                 </p>
               )}
@@ -1045,7 +1056,7 @@ function IrasImportContent() {
                 ) : (
                   <>
                     <Link href="/routine" className="btn btn-primary">
-                      Open routine builder{" "}
+                      Open Course Planning{" "}
                       <ArrowUpRight className="h-4 w-4" />
                     </Link>
                     <button
@@ -1061,13 +1072,13 @@ function IrasImportContent() {
 
               {!pending && (
                 <p className="mt-3 text-[11px] leading-5 text-muted">
-                  Offered sections feed the Routine builder; in-progress
-                  registered courses can be imported into Attendance; graded
-                  rows are merged into My Grades and drive the local CGPA
-                  calculation. Titles, credits, and groups come from the
-                  registered row, program course catalog, or offered snapshot —
-                  anything missing stays flagged for you to complete. Catalogue
-                  rows, credit-by-group totals, and prerequisites appear on the
+                  Offered sections feed Course Planning; in-progress
+                  registered courses can replace Attendance; graded rows
+                  replace My Grades and drive the local CGPA calculation.
+                  Titles, credits, and groups come from the registered row,
+                  program course catalog, or offered snapshot — anything missing
+                  stays flagged for you to complete. Catalogue rows,
+                  credit-by-group totals, and prerequisites appear on the
                   Advisor page.
                 </p>
               )}

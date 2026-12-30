@@ -96,6 +96,10 @@ Store a source URL and a last-verified date for policy and campus facts. Expired
 
 ## Security and privacy controls
 
+### Current prototype security status
+
+The current prototype has no account system, backend, or server-side student records. User data is stored in browser `localStorage`, which any script executing on the app's origin can read; this is not protection against XSS or a compromised browser profile. Next.js adds baseline browser security headers in `next.config.ts`. A strict CSP is not enabled because the root layout currently uses a fixed inline theme bootstrap and needs a compatible nonce/hash design. The optional extension's direct sync is implemented locally, but its IRAS interfaces are undocumented and written IUB approval has not been received. See [IRAS_BRIDGE.md](./IRAS_BRIDGE.md) for the data flow and limitations.
+
 - **Authentication is not authorization.** Check ownership and role permissions on every server-side read and write.
 - If PostgreSQL row-level security is used, apply least-privilege policies and test cross-account access with separate accounts. Keep server authorization checks as well.
 - Use an approved identity provider if available. Otherwise, make the verification policy clear; an email-domain check must not be presented as IUB-provided authentication.

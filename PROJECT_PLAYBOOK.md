@@ -16,7 +16,7 @@ If documents disagree, do not silently choose the more specific or newer-looking
 
 1. **Keep each change small.** State the student problem, scope, non-goals, and acceptance checks before implementation.
 2. **Verify facts before encoding them.** Academic policies, course requirements, campus information, and integrations need authoritative sources and a verification date. Mark unknowns as unknown.
-3. **Protect real data.** Use synthetic data in source control, tests, screenshots, and demos. Never request or store IRAS credentials, tokens, or cookies, or retrieve another student's data.
+3. **Protect real data.** Use synthetic data in source control, tests, screenshots, and demos. The web app/server must never receive IRAS credentials, tokens, or cookies. The unofficial extension's user-initiated direct sync may handle the user's own credentials in memory and send them only to IRAS; written IUB permission has not been received. Never retrieve another student's data.
 4. **Prefer local-first work.** Build and validate manual-entry tools before accounts, persistence, external integrations, or AI.
 5. **Keep core behavior deterministic.** Academic calculations and schedule checks belong in tested code. AI can assist with wording or discovery, not determine grades or policy.
 6. **Fail visibly and safely.** Do not turn timeouts, parse errors, authorization failures, or missing data into success-shaped results.
@@ -72,6 +72,7 @@ These are not settled architecture choices; resolve them only when the related p
 - **Identity provider:** determine whether an approved option exists. Do not equate email-domain filtering with official IUB authentication.
 - **Persistence and provider:** starting choice is Supabase Free with Next.js on Vercel Hobby (see [README.md](./README.md)). Revisit before storing real student data, and recheck privacy, region, backup/restore, availability, free-tier terms, and cost.
 - **Official data access:** ask IUB for written authorization and a supported interface before any integration work.
+- **Current Bridge exception:** `IRAS_BRIDGE.md` records the implemented local-only extension path and the owner's risk decision. This project decision does not imply IUB authorization or settle university policy.
 - **Academic policy source:** verify each policy against a current official source before using it in student-facing recommendations.
 - **Community launch:** define moderation staffing, rules (including the rule that bad words are forbidden and automatically cleaned up by the moderation bot), reporting, correction, and appeal processes before enabling public posts or reviews.
 - **Capacity targets:** establish expected peak usage and response-time targets from discovery and pilot measurements; do not choose infrastructure based on guessed user counts.

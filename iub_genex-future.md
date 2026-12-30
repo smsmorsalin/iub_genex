@@ -10,13 +10,11 @@ By S. M. S. Morsalin. Build these only after the core works and students use it.
 - Deadline reminders by push notification
 - Bangla and English switch
 
-## Feedback, owner portal, and system hardening (not built yet)
-The local prototype has a feedback form and a local-only owner portal. Before real users submit feedback on a deployed site, add the backend and operational safeguards below. Do not build these now — record them so they are not forgotten.
+## Feedback backend and system hardening (not built yet)
+The local prototype has a feedback form and local feedback list. Before real users submit feedback on a deployed site, add the backend and operational safeguards below. Do not build these now — record them so they are not forgotten.
 
-### Feedback backend and owner portal
+### Feedback backend
 - Store feedback in Supabase (PostgreSQL) instead of `localStorage`, with schema validation (Zod) at every server boundary and a migration path for locally saved feedback.
-- Owner authentication and authorization: owner-only login (Supabase Auth + RLS/policies), separate from student accounts; never rely on a hidden URL or client-side checks. Enforce every read/write on the server.
-- Owner portal features: inbox with search/filter/pagination, status workflow (new → reviewed → planned → done → archived), replies/notes, export CSV/JSON, and deletion with audit trail.
 - Spam and abuse controls on the feedback form: honeypot/turnstile, minimum submit time, server-side validation, duplicate detection, and automatic bad-word cleanup via the moderation bot before saving or showing content.
 - Privacy: feedback must be deletable by request; never ask for IRAS credentials, NID, tokens, or private student data in feedback. Publish a clear retention policy.
 
@@ -66,7 +64,7 @@ The local prototype has a feedback form and a local-only owner portal. Before re
 - Official read-only data access
 - Official sign-in
 - Sending top-voted ideas to the university
-- An authorized IRAS workflow that works on iPhone/iPad without the browser extension. Do not fetch IRAS directly or proxy credentials until IUB provides written permission and a supported interface; the current bridge JSON upload is the only extension-free path.
+- An IUB-authorized IRAS workflow that works on iPhone/iPad without the browser extension. The current extension supports local direct sync and passive capture, but IUB permission has not been received and its interfaces are undocumented. Do not build another integration or proxy credentials; bridge JSON upload remains the extension-free path.
 
 ## Course and program insights (needs opt-in data and IUB approval)
 Goal: help students pick courses and help IUB see where students struggle. Use only

@@ -26,6 +26,7 @@ import {
   calculateCgpa,
   computeCgpaFromRecords,
   computeGpaCredits,
+  computeMissingCreditsCount,
   isLetterGrade,
   type CgpaRow,
   type CourseRecord,
@@ -85,6 +86,7 @@ export default function CgpaPage() {
 
   const myCgpa = computeCgpaFromRecords(courses);
   const myCredits = computeGpaCredits(courses);
+  const myMissingCredits = computeMissingCreditsCount(courses);
 
   const irasSnapshot = useMemo(() => {
     if (!bundleReady || !storedBundle) return null;
@@ -110,6 +112,7 @@ export default function CgpaPage() {
       pending: built.pending,
       cgpa: computeCgpaFromRecords(previewRecords),
       credits: computeGpaCredits(previewRecords),
+      gradedMissingCredits: computeMissingCreditsCount(previewRecords),
       capturedAt: parsed.bundle.capturedAt,
       importedAt,
     };
@@ -433,16 +436,25 @@ export default function CgpaPage() {
               <div>
                 <p className="text-sm font-medium text-muted">Saved transcript</p>
                 <p className="mt-0.5 text-2xl font-semibold tracking-tight text-ink">
-                  {myCredits > 0 ? myCgpa.toFixed(2) : "—"}
+                  {myCredits > 0 && myMissingCredits === 0
+                    ? myCgpa.toFixed(2)
+                    : "—"}
                 </p>
               </div>
-              <span className="badge badge-success">
-                {myCredits} graded credits
+              <span
+                className={
+                  myMissingCredits > 0 ? "badge badge-warning" : "badge badge-success"
+                }
+              >
+                {myMissingCredits > 0
+                  ? `${myMissingCredits} missing credits`
+                  : `${myCredits} graded credits`}
               </span>
             </div>
             <p className="mt-3 text-[11px] leading-5 text-muted">
-              Computed from your saved grade records, including IRAS snapshot
-              rows merged at import. W, I, and zero-credit gaps are not counted.
+              {myMissingCredits > 0
+                ? "Incomplete: add the missing credits on My Grades before trusting this CGPA."
+                : "Computed from your saved grade records, including IRAS snapshot rows from the latest import. W, I, and zero-credit gaps are not counted."}
             </p>
           </section>
 
@@ -456,7 +468,9 @@ export default function CgpaPage() {
                 <div className="mt-3 flex items-center justify-between gap-3">
                   <div>
                     <p className="text-2xl font-semibold tracking-tight text-ink">
-                      {irasSnapshot.graded > 0 && irasSnapshot.credits > 0
+                      {irasSnapshot.graded > 0 &&
+                      irasSnapshot.credits > 0 &&
+                      irasSnapshot.gradedMissingCredits === 0
                         ? irasSnapshot.cgpa.toFixed(2)
                         : "—"}
                     </p>

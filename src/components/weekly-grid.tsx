@@ -1,5 +1,9 @@
 import type { CSSProperties } from "react";
-import { parseTime, type Section } from "@/lib/routine";
+import {
+  getSectionHourBounds,
+  parseTime,
+  type Section,
+} from "@/lib/routine";
 
 const DAYS = [
   { code: "A", label: "Sat" },
@@ -30,8 +34,10 @@ function colorFor(courseId: string) {
 }
 
 function hourLabel(hour24: number) {
-  const suffix = hour24 >= 12 ? "PM" : "AM";
-  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  const normalizedHour = hour24 % 24;
+  const suffix = normalizedHour >= 12 ? "PM" : "AM";
+  const hour12 =
+    normalizedHour % 12 === 0 ? 12 : normalizedHour % 12;
   return `${hour12} ${suffix}`;
 }
 
@@ -48,15 +54,8 @@ export function WeeklyGrid({ sections }: { sections: Section[] }) {
     .map((section) => ({ section, time: parseTime(section.time) }))
     .filter((item): item is { section: Section; time: NonNullable<ReturnType<typeof parseTime>> } => item.time !== null);
 
-  const minStart = parsed.length
-    ? Math.min(...parsed.map((item) => item.time.start))
-    : 8 * 60;
-  const maxEnd = parsed.length
-    ? Math.max(...parsed.map((item) => item.time.end))
-    : 18 * 60;
-  const startHour = Math.max(7, Math.floor(minStart / 60));
-  const endHour = Math.min(22, Math.ceil(maxEnd / 60));
-  const hourCount = Math.max(1, endHour - startHour);
+  const { startHour, endHour } = getSectionHourBounds(sections);
+  const hourCount = endHour - startHour;
   const totalHeight = hourCount * HOUR_HEIGHT;
   const hours = Array.from({ length: hourCount + 1 }, (_, i) => startHour + i);
 
@@ -80,10 +79,18 @@ export function WeeklyGrid({ sections }: { sections: Section[] }) {
             {hours.map((hour, index) => (
               <span
                 key={hour}
-                className="absolute right-2 -translate-y-1/2 text-[10px] font-medium text-muted"
-                style={{ top: index * HOUR_HEIGHT }}
+                className="absolute right-2 text-[10px] font-medium text-muted"
+                style={{
+                  top: index * HOUR_HEIGHT,
+                  transform:
+                    index === 0
+                      ? "translateY(0)"
+                      : index === hourCount
+                        ? "translateY(-100%)"
+                        : "translateY(-50%)",
+                }}
               >
-                {index === 0 ? "" : hourLabel(hour)}
+                {hourLabel(hour)}
               </span>
             ))}
           </div>

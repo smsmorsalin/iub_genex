@@ -8,11 +8,12 @@ Created by S. M. S. Morsalin.
 
 Two ways to load your own data, both ending in the same sanitized snapshot:
 
-### 1. Direct sync from this PC (v0.4.0)
+### 1. Direct sync from this PC (v0.4.1)
 
 - Open the extension popup, enter your own IRAS Student ID/username and password, and click **Sync from IRAS**.
 - The extension service worker signs in to `https://iras.iub.edu.bd:8079` using the same request shape as the IRAS web client, reads your profile to get your student ID, then fetches your own offered courses, registered courses, catalogue, credits by course group, prerequisites, and Foundation/Major program course catalogs over HTTPS. Official IRAS CGPA and student IDs are dropped by the sanitizer.
 - **Credentials are used in memory only for that request.** They are never written to `chrome.storage`, `localStorage`, `sessionStorage`, logs, or any IUB Genex server. The password is cleared from the popup as soon as the request starts; the IRAS access token stays in service-worker memory only and is dropped when sync ends. JavaScript cannot guarantee a secure memory wipe, so keep the sync window short.
+- IUB IT permission has not been received. The local-only design and project owner's risk decision do not establish that this access is authorized by IUB or permitted by applicable rules.
 - Offered courses can take 1–2 minutes. Keep the popup open until it finishes.
 - IRAS endpoints are internal and undocumented, so they can change or fail at any time. This project has not live-tested them with real credentials.
 
@@ -33,7 +34,7 @@ It makes no requests in this mode and never reads passwords, cookies, tokens, st
 
 When you open **IUB Genex → IRAS import** (`/import`) in the same browser, the extension's `app-bridge.js` content script hands the newest sanitized snapshot to the page automatically through same-origin `window.postMessage` (no server). If the page is already open when a direct sync or passive capture finishes, it receives a same-origin update push via `chrome.storage.onChanged` and saves automatically without a reload. The app validates it again and saves it in that browser's `localStorage`. The popup still offers **Export bridge JSON** as a manual fallback; the uploaded file goes through the same validation.
 
-The bridge content script loads at `document_start` on these origins, listed in `manifest.json`, so client-side navigation to `/import` still works. It only answers while the page is on `/import`:
+The bridge content script loads at `document_start` on these origins, listed in `manifest.json`. On any listed IUB Genex page, it answers a same-origin presence probe without reading or returning IRAS data; the first-visit setup uses that response to skip extension-install instructions. It only reads and returns the sanitized snapshot on `/import`:
 
 - `http://localhost/*` (any local port)
 - `http://127.0.0.1/*`
@@ -79,11 +80,11 @@ After updating extension files, reload the unpacked extension in `chrome://exten
 
 ```
 extension/
-  manifest.json          Manifest V3; host access limited to iras.iub.edu.bd, irasv1.iub.edu.bd, and the listed IUB Genex origins (bridge only answers on /import)
+  manifest.json          Manifest V3; host access limited to IRAS and listed IUB Genex origins
   src/
     page-hook.js         MAIN-world observer for IRAS's own fetch/XHR responses (passive mode)
     content.js           isolated relay from the page to the service worker
-    app-bridge.js        isolated content script on listed IUB Genex origins: on /import, hands bundle to the page via same-origin window.postMessage and pushes live updates
+    app-bridge.js        isolated content script: reports installation on listed app pages; only hands data to /import via same-origin window.postMessage
     background.js        direct sync + passive capture; stores only sanitized arrays in chrome.storage.session; builds bundle on request
     sync.mjs             local direct-sync helpers: IRAS client AES password encryption, token/student-ID extraction, fixed endpoint builder
     sanitize.mjs         strict whitelist functions for all captured datasets and the v2 bundle builder
@@ -100,10 +101,11 @@ extension/
 - IRAS rejects direct API requests that do not carry its own site as `Referer`. A `declarativeNetRequestWithHostAccess` rule sets `Referer: https://irasv1.iub.edu.bd/` only on this extension's `xmlhttprequest`/`other` calls to `https://iras.iub.edu.bd:8079/`; it does not add credentials, open new hosts, or touch normal browsing requests.
 - No background polling or repeated calls to IRAS. Passive mode only reads responses IRAS already loaded.
 - The exported/handed-over bundle contains only the whitelisted fields listed above.
-- `app-bridge.js` loads on listed IUB Genex origins but only answers while on `/import`, replies only to a request from that page, and posts responses/updates only to the page's own origin. No server or cross-origin transfer is involved. `chrome.storage.session` access is extended to extension content scripts only so this same-origin live update can fire; web pages still cannot read extension storage directly.
+- `app-bridge.js` reports installation to same-origin presence probes on listed IUB Genex pages without reading IRAS data. It only hands sanitized data to `/import`, replies to requests from the page, and posts responses/updates to that page's own origin. No server or cross-origin transfer is involved. `chrome.storage.session` access is extended to extension content scripts only so this same-origin live update can fire; web pages still cannot read extension storage directly.
 - Never commit real credentials, tokens, or exported bridge files; use fictional fixtures in tests.
 - Remove captured data from the popup (`Clear`) when finished, and remove the saved import from `/import` or Settings on shared devices.
+- The app's local storage is readable by scripts running on the app origin. A compromised app origin or browser profile can expose imported academic data; the extension handoff does not provide an XSS security boundary.
 
 ## Testing
 
-`npm test` (or `npx vitest run extension/src` from the repo root) runs the sanitizer and direct-sync helper tests in `extension/src/*.test.mjs` with made-up data and no network. Live IRAS login/fetch and the new endpoints' live response wrappers are not tested in this repository.
+`npm test` (or `npx vitest run extension/src` from the repo root) runs the sanitizer, direct-sync helper, and app-bridge presence-probe tests in `extension/src/*.test.mjs` with made-up data and no network. Live IRAS login/fetch and the new endpoints' live response wrappers are not tested in this repository.

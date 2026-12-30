@@ -1,6 +1,9 @@
 import type { AttendanceRecord } from "./attendance";
 import {
   GRADE_VALUES,
+  normalizeCourseCode,
+  semesterSortKey,
+  sortRecordsChronologically,
   type CourseGroup,
   type CourseRecord,
   type GradeValue,
@@ -474,6 +477,32 @@ export function buildIrasAttendanceCandidates(bundle: IrasBridgeBundle): {
   return { candidates, skipped, missingTitles };
 }
 
+export function replaceIrasAttendance(
+  candidates: IrasAttendanceCandidate[],
+): AttendanceRecord[] {
+  const seen = new Set<string>();
+  return candidates.map((candidate) => {
+    const key = candidate.courseId.trim().toUpperCase();
+    const baseId = `iras-att-${key.replace(/[^A-Z0-9]+/g, "-")}`;
+    let id = baseId;
+    let suffix = 2;
+    while (seen.has(id)) {
+      id = `${baseId}-${suffix}`;
+      suffix += 1;
+    }
+    seen.add(id);
+    return {
+      id,
+      code: candidate.courseId,
+      title: candidate.title || "Untitled course (add title yourself)",
+      held: candidate.held,
+      attended: candidate.attended,
+      plannedTotal: Math.max(candidate.held, 1),
+      source: "iras" as const,
+    };
+  });
+}
+
 export function mergeIrasAttendance(
   existing: AttendanceRecord[],
   candidates: IrasAttendanceCandidate[],
@@ -534,17 +563,6 @@ export function mapToCourseGroup(rawName: string): CourseGroup {
   return "Other";
 }
 
-function semesterSortKey(semester: string): [number, number] {
-  const text = semester.toLowerCase();
-  const yearMatch = text.match(/(?:19|20)\d{2}/);
-  const year = yearMatch ? Number(yearMatch[0]) : 0;
-  let season = 0;
-  if (text.includes("spring")) season = 1;
-  else if (text.includes("summer")) season = 2;
-  else if (text.includes("autumn") || text.includes("fall")) season = 3;
-  return [year, season];
-}
-
 export type IrasGradeCandidate = {
   courseId: string;
   title: string;
@@ -577,14 +595,16 @@ export function buildIrasGradeCandidates(
 ): IrasGradeBuildResult {
   const offeredByCourse = new Map<string, IrasOfferedSection>();
   for (const section of bundle.offeredSections) {
-    if (!offeredByCourse.has(section.courseId)) {
-      offeredByCourse.set(section.courseId, section);
+    const key = normalizeCourseCode(section.courseId);
+    if (key && !offeredByCourse.has(key)) {
+      offeredByCourse.set(key, section);
     }
   }
   const catalogByCourse = new Map<string, IrasCatalogCourse>();
   for (const course of bundle.catalogCourses) {
-    if (!catalogByCourse.has(course.courseId)) {
-      catalogByCourse.set(course.courseId, course);
+    const key = normalizeCourseCode(course.courseId);
+    if (key && !catalogByCourse.has(key)) {
+      catalogByCourse.set(key, course);
     }
   }
 
@@ -609,8 +629,9 @@ export function buildIrasGradeCandidates(
       continue;
     }
 
-    const catalog = catalogByCourse.get(row.courseId);
-    const offered = offeredByCourse.get(row.courseId);
+    const courseKey = normalizeCourseCode(row.courseId);
+    const catalog = catalogByCourse.get(courseKey);
+    const offered = offeredByCourse.get(courseKey);
     const credits =
       row.credits && row.credits > 0
         ? row.credits
@@ -673,6 +694,35 @@ function idSlug(value: string): string {
     .replace(/^-+|-+$/g, "") || "row";
 }
 
+export function replaceIrasGrades(
+  candidates: IrasGradeCandidate[],
+): CourseRecord[] {
+  const seen = new Set<string>();
+  const records: CourseRecord[] = candidates.map((candidate) => {
+    const semester = candidate.semester || "Unknown semester";
+    const baseId = `iras-grade-${idSlug(candidate.courseId)}-${idSlug(semester)}`;
+    let id = baseId;
+    let suffix = 2;
+    while (seen.has(id)) {
+      id = `${baseId}-${suffix}`;
+      suffix += 1;
+    }
+    seen.add(id);
+    return {
+      id,
+      code: candidate.courseId,
+      title: candidate.title,
+      credits: candidate.credits,
+      grade: candidate.grade,
+      group: candidate.group,
+      semester,
+      source: "iras" as const,
+    };
+  });
+
+  return sortRecordsChronologically(records);
+}
+
 export function mergeIrasGrades(
   existing: CourseRecord[],
   candidates: IrasGradeCandidate[],
@@ -727,25 +777,9 @@ export function mergeIrasGrades(
     added += 1;
   }
 
-  // Latest-attempt rules rely on array order being chronological. Keep the
-  // saved transcript in semester order after an IRAS merge so an imported
-  // older semester never looks newer than a manual record.
-  const sorted = records
-    .map((record, index) => ({ record, index }))
-    .sort((a, b) => {
-      const [yearA, seasonA] = semesterSortKey(
-        a.record.semester || "Unknown semester",
-      );
-      const [yearB, seasonB] = semesterSortKey(
-        b.record.semester || "Unknown semester",
-      );
-      if (yearA !== yearB) return yearA - yearB;
-      if (seasonA !== seasonB) return seasonA - seasonB;
-      return a.index - b.index;
-    })
-    .map((entry) => entry.record);
-
-  return { records: sorted, added, updated };
+  // Keep the saved transcript in chronological semester order after an IRAS
+  // merge so an imported older semester never looks newer than a manual record.
+  return { records: sortRecordsChronologically(records), added, updated };
 }
 
 export type IrasBundleSummary = {

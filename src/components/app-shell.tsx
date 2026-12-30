@@ -13,7 +13,6 @@ import {
   Menu,
   MessageSquarePlus,
   Settings,
-  Shield,
   ShieldCheck,
   Sparkles,
   Upload,
@@ -38,14 +37,18 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Home", icon: LayoutDashboard },
   { href: "/grades", label: "My Grades", icon: GraduationCap },
   { href: "/advice", label: "Advice", icon: Sparkles },
-  { href: "/routine", label: "Routine", icon: CalendarDays },
+  { href: "/routine", label: "Course Planning", icon: CalendarDays },
   { href: "/cgpa", label: "CGPA", icon: Calculator },
   { href: "/attendance", label: "Attendance", icon: ClipboardCheck },
-  { href: "/import", label: "IRAS import", icon: Upload },
   { href: "/faculty", label: "Faculty", icon: Users, soon: true },
   { href: "/advisor", label: "Advisor", icon: UserRound, soon: true },
   { href: "/ideas", label: "Ideas", icon: Lightbulb, soon: true },
   { href: "/feedback", label: "Feedback", icon: MessageSquarePlus },
+];
+
+const MANAGE_ITEMS: NavItem[] = [
+  { href: "/import", label: "IRAS import", icon: Upload },
+  { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 function isPathActive(pathname: string, href: string) {
@@ -164,32 +167,21 @@ function Sidebar({
             Manage
           </p>
           <nav className="flex flex-col gap-1" aria-label="Management">
-            <Link
-              href="/portal"
-              onClick={onNavigate}
-              aria-current={
-                isPathActive(pathname, "/portal") ? "page" : undefined
-              }
-              className={cn(
-                "nav-link focus-ring",
-                isPathActive(pathname, "/portal") && "nav-link-active",
-              )}
-            >
-              <Shield className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} />
-              <span className="flex-1">Owner portal</span>
-            </Link>
-            <Link
-              href="/settings"
-              onClick={onNavigate}
-              aria-current={pathname === "/settings" ? "page" : undefined}
-              className={cn(
-                "nav-link focus-ring",
-                pathname === "/settings" && "nav-link-active",
-              )}
-            >
-              <Settings className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} />
-              <span className="flex-1">Settings</span>
-            </Link>
+            {MANAGE_ITEMS.map(({ href, label, icon: Icon }) => {
+              const active = isPathActive(pathname, href);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  onClick={onNavigate}
+                  aria-current={active ? "page" : undefined}
+                  className={cn("nav-link focus-ring", active && "nav-link-active")}
+                >
+                  <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} />
+                  <span className="flex-1">{label}</span>
+                </Link>
+              );
+            })}
           </nav>
         </div>
       </div>

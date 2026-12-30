@@ -55,9 +55,75 @@ describe("calculateCgpa", () => {
   it("returns 0 for empty input", () => {
     expect(calculateCgpa([])).toBe(0);
   });
+
+  it("clamps retake deductions to [0, 4] instead of producing negative CGPA", () => {
+    const rows = [
+      { id: "1", credits: 3, grade: "F" as const, oldGrade: "A" as const },
+    ];
+    expect(calculateCgpa(rows, { cgpa: 2, credits: 3 })).toBe(0);
+  });
 });
 
 describe("course records", () => {
+  it("picks the chronologically latest semester even when array order is reversed", () => {
+    const records: CourseRecord[] = [
+      {
+        id: "new",
+        code: "CSE 201",
+        title: "Data Structures",
+        credits: 3,
+        grade: "A",
+        group: "Core Courses",
+        semester: "Autumn 2026",
+      },
+      {
+        id: "old",
+        code: "CSE201",
+        title: "Data Structures",
+        credits: 3,
+        grade: "C",
+        group: "Core Courses",
+        semester: "Spring 2025",
+      },
+    ];
+    expect(computeCgpaFromRecords(records)).toBeCloseTo(4, 5);
+    expect(computeGpaCredits(records)).toBe(3);
+  });
+
+  it("ignores invalid or negative credits in record CGPA totals", () => {
+    const records: CourseRecord[] = [
+      {
+        id: "1",
+        code: "CSE 201",
+        title: "Data Structures",
+        credits: 3,
+        grade: "A",
+        group: "Core Courses",
+        semester: "Spring 2026",
+      },
+      {
+        id: "2",
+        code: "BAD 101",
+        title: "Corrupt row",
+        credits: -3,
+        grade: "F",
+        group: "Other",
+        semester: "Spring 2026",
+      },
+      {
+        id: "3",
+        code: "GAP 101",
+        title: "Missing credits",
+        credits: 0,
+        grade: "B",
+        group: "Other",
+        semester: "Spring 2026",
+      },
+    ];
+    expect(computeCgpaFromRecords(records)).toBeCloseTo(4, 5);
+    expect(computeGpaCredits(records)).toBe(3);
+    expect(computeEarnedCredits(records)).toBe(3);
+  });
   it("computes demo transcript deterministically", () => {
     expect(computeCgpaFromRecords(DEFAULT_COURSES)).toBeCloseTo(2.9222, 3);
     expect(computeEarnedCredits(DEFAULT_COURSES)).toBe(24);

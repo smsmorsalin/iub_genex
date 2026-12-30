@@ -23,6 +23,7 @@ import {
   GRADE_VALUES,
   computeCgpaFromRecords,
   computeEarnedCredits,
+  computeMissingCreditsCount,
   computeUniqueCourses,
   computeWithdrawals,
   getLatestAttempts,
@@ -32,8 +33,8 @@ import {
 } from "@/lib/grades";
 import {
   buildIrasGradeCandidates,
-  mergeIrasGrades,
   parseIrasBridgeBundle,
+  replaceIrasGrades,
   type IrasBridgeBundle,
 } from "@/lib/iras";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
@@ -82,6 +83,7 @@ export default function GradesPage() {
   const earned = computeEarnedCredits(records);
   const unique = computeUniqueCourses(records);
   const withdrawals = computeWithdrawals(records);
+  const gradedMissingCredits = computeMissingCreditsCount(records);
   const attemptCounts = new Map(
     getLatestAttempts(records).map((attempt) => [attempt.code, attempt.attempts]),
   );
@@ -192,13 +194,13 @@ export default function GradesPage() {
     setShowForm(false);
   }
 
-  function mergeFromIras() {
+  function replaceFromIras() {
     if (!irasInfo || irasInfo.built.candidates.length === 0) return;
-    const merged = mergeIrasGrades(records, irasInfo.built.candidates);
-    setRecords(merged.records);
+    const replaced = replaceIrasGrades(irasInfo.built.candidates);
+    setRecords(replaced);
     const { built } = irasInfo;
     const notes = [
-      `IRAS snapshot merged: added ${merged.added}, updated ${merged.updated}.`,
+      `Replaced saved grades with ${replaced.length} row${replaced.length === 1 ? "" : "s"} from your IRAS snapshot.`,
     ];
     if (built.missingCredits > 0) {
       notes.push(
@@ -276,7 +278,7 @@ export default function GradesPage() {
             <div>
               <p className="text-xs font-medium text-muted">Current CGPA</p>
               <p className="mt-1.5 text-2xl font-semibold tracking-tight text-ink">
-                {cgpa.toFixed(2)}
+                {gradedMissingCredits > 0 ? "—" : cgpa.toFixed(2)}
               </p>
             </div>
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-soft text-brand">
@@ -284,7 +286,9 @@ export default function GradesPage() {
             </span>
           </div>
           <p className="mt-2 text-[11px] text-muted">
-            Latest graded attempts only
+            {gradedMissingCredits > 0
+              ? `Incomplete · ${gradedMissingCredits} graded course${gradedMissingCredits === 1 ? "" : "s"} missing credits`
+              : "Latest graded attempts only"}
           </p>
         </div>
         <div className="card p-4 sm:p-5">
@@ -368,11 +372,11 @@ export default function GradesPage() {
               {irasInfo.built.candidates.length > 0 && (
                 <button
                   type="button"
-                  onClick={mergeFromIras}
+                  onClick={replaceFromIras}
                   disabled={!ready}
                   className="btn btn-primary"
                 >
-                  <Download className="h-4 w-4" /> Merge IRAS grades
+                  <Download className="h-4 w-4" /> Replace with IRAS grades
                 </button>
               )}
               <Link

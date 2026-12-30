@@ -28,6 +28,7 @@ import {
   computeCgpaFromRecords,
   computeEarnedCredits,
   computeGpaCredits,
+  computeMissingCreditsCount,
   computeUniqueCourses,
   computeWithdrawals,
   getLatestAttempts,
@@ -60,7 +61,7 @@ type Step = {
 const QUICK_LINKS = [
   {
     href: "/routine",
-    title: "Build a routine",
+    title: "Course Planning",
     description: "Pick courses, get clash-free grids and backup sections.",
     icon: CalendarDays,
   },
@@ -151,6 +152,8 @@ export default function HomePage() {
   const cgpa = computeCgpaFromRecords(courses);
   const earned = computeEarnedCredits(courses);
   const gpaCredits = computeGpaCredits(courses);
+  const missingCredits = computeMissingCreditsCount(courses);
+  const cgpaComplete = hasGrades && gpaCredits > 0 && missingCredits === 0;
   const uniqueCourses = computeUniqueCourses(courses);
   const withdrawals = computeWithdrawals(courses);
   const attendancePct = overallAttendancePercent(attendance);
@@ -230,7 +233,7 @@ export default function HomePage() {
               Stress less.
             </h1>
             <p className="mt-3 max-w-xl text-sm leading-6 text-white/80 sm:text-[15px]">
-              One clean workspace for routines, CGPA, grades, and attendance.
+              One clean workspace for course planning, CGPA, grades, and attendance.
               Everything runs on deterministic rules and stays in this browser.
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-2.5">
@@ -246,7 +249,7 @@ export default function HomePage() {
                 className="btn bg-white text-[#4338ca] shadow-lg hover:bg-white/90"
               >
                 <CalendarDays className="h-4 w-4" />
-                Build my routine
+                Course Planning
               </Link>
               <Link
                 href="/cgpa"
@@ -270,9 +273,15 @@ export default function HomePage() {
           <div className="flex items-center justify-center">
             <div className="rounded-full border border-white/15 bg-white/[0.07] p-2 backdrop-blur-sm">
               <ProgressRing
-                value={cgpa}
-                label={hasGrades ? cgpa.toFixed(2) : "—"}
-                sublabel={hasGrades ? "Saved CGPA · 4.00 scale" : "Add grades to calculate"}
+                value={cgpaComplete ? cgpa : 0}
+                label={cgpaComplete ? cgpa.toFixed(2) : "—"}
+                sublabel={
+                  cgpaComplete
+                    ? "Saved CGPA · 4.00 scale"
+                    : missingCredits > 0
+                      ? `Incomplete · ${missingCredits} missing cr`
+                      : "Add grades to calculate"
+                }
               />
             </div>
           </div>
@@ -284,11 +293,13 @@ export default function HomePage() {
         <StatCard
           icon={GraduationCap}
           label="CGPA"
-          value={hasGrades ? cgpa.toFixed(2) : "—"}
+          value={cgpaComplete ? cgpa.toFixed(2) : "—"}
           hint={
-            hasGrades
+            cgpaComplete
               ? `${gpaCredits} credits counted · retake rules applied`
-              : "Add grade records to calculate"
+              : missingCredits > 0
+                ? `Incomplete · ${missingCredits} graded course${missingCredits === 1 ? "" : "s"} missing credits`
+                : "Add grade records to calculate"
           }
           iconClass="bg-brand-soft text-brand"
         />

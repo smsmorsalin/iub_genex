@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
@@ -94,8 +94,56 @@ export function IrasOnboarding() {
   const [selectedDevice, setSelectedDevice] =
     useState<DeviceFamily>(detectedDevice);
   const [showSlideshow, setShowSlideshow] = useState(false);
+  const [extensionCheckComplete, setExtensionCheckComplete] = useState(false);
 
-  if (!ready || storedBundle || dismissed) return null;
+  useEffect(() => {
+    if (!ready || storedBundle || dismissed) return;
+
+    const requestId = `detect-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    let active = true;
+    const timeout = window.setTimeout(() => {
+      if (active) setExtensionCheckComplete(true);
+    }, 350);
+
+    function handleExtensionDetection(event: MessageEvent) {
+      if (event.source !== window || event.origin !== window.location.origin) {
+        return;
+      }
+      const message = event.data;
+      if (
+        message?.source !== "iub-genex-bridge" ||
+        message.type !== "iras-bridge-detected" ||
+        message.requestId !== requestId ||
+        message.installed !== true
+      ) {
+        return;
+      }
+
+      active = false;
+      window.clearTimeout(timeout);
+      setDismissed(true);
+    }
+
+    window.addEventListener("message", handleExtensionDetection);
+    window.postMessage(
+      {
+        source: "iub-genex-app",
+        type: "iras-bridge-detect",
+        requestId,
+      },
+      window.location.origin,
+    );
+
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+      window.removeEventListener("message", handleExtensionDetection);
+    };
+  }, [dismissed, ready, setDismissed, storedBundle]);
+
+  if (!ready || storedBundle || dismissed || !extensionCheckComplete) {
+    return null;
+  }
 
   const useEdgeStore =
     environment.browser === "edge" && Boolean(IRAS_BRIDGE_EDGE_STORE_URL);

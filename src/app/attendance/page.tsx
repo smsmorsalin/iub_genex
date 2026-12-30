@@ -28,8 +28,8 @@ import {
 } from "@/lib/attendance";
 import {
   buildIrasAttendanceCandidates,
-  mergeIrasAttendance,
   parseIrasBridgeBundle,
+  replaceIrasAttendance,
   type IrasBridgeBundle,
 } from "@/lib/iras";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
@@ -97,10 +97,10 @@ export default function AttendancePage() {
 
   function importFromIras() {
     if (!irasImportable) return;
-    const merged = mergeIrasAttendance(records, irasImportable.candidates);
-    setRecords(merged.records);
+    const replaced = replaceIrasAttendance(irasImportable.candidates);
+    setRecords(replaced);
     setImportNotice(
-      `Imported from your IRAS snapshot: updated ${merged.updated} and added ${merged.added} in-progress course${merged.added === 1 ? "" : "s"}. Counts are unofficial IRAS class/attend values; planned totals default to classes held so far — set each planned total yourself. Confirm important decisions with your faculty or advisor.`,
+      `Replaced saved attendance with ${replaced.length} in-progress course${replaced.length === 1 ? "" : "s"} from your IRAS snapshot. Counts are unofficial IRAS class/attend values; planned totals default to classes held so far — set each planned total yourself. Confirm important decisions with your faculty or advisor.`,
     );
   }
 
@@ -237,7 +237,7 @@ export default function AttendancePage() {
             disabled={!ready}
             className="btn btn-primary no-print"
           >
-            <Download className="h-4 w-4" /> Import IRAS attendance
+            <Download className="h-4 w-4" /> Replace with IRAS attendance
           </button>
         </section>
       )}

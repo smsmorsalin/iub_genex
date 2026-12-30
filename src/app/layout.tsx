@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     template: "%s · IUB Genex",
   },
   description:
-    "An unofficial, local-first student workspace for IUB: CGPA calculator, routine builder, grades, attendance, and advice.",
+    "An unofficial, local-first student workspace for IUB: CGPA calculator, course planning, grades, attendance, and advice.",
   applicationName: "IUB Genex",
 };
 

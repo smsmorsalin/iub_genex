@@ -1,6 +1,6 @@
 # IRAS Bridge — Design and Local Credential Notes
 
-**Status:** extension v0.4.0 implements a **direct sync** path that signs in to IRAS from the user's own PC, plus the earlier passive page-capture path. v0.4.0 adds credits by course group, prerequisites, and the program course catalogs so grades, local CGPA, attendance titles, and advisor views can be filled from the snapshot. Not live-tested in this repository with real credentials. Created by S. M. S. Morsalin. Unofficial, not affiliated with or endorsed by Independent University, Bangladesh (IUB).
+**Status:** extension v0.4.1 implements a **direct sync** path that signs in to IRAS from the user's own PC, plus the earlier passive page-capture path. v0.4.0 adds credits by course group, prerequisites, and the program course catalogs so grades, local CGPA, attendance titles, and advisor views can be filled from the snapshot. v0.4.1 adds same-origin extension detection on IUB Genex pages without exposing IRAS data outside `/import`. Not live-tested in this repository with real credentials. Created by S. M. S. Morsalin. Unofficial, not affiliated with or endorsed by Independent University, Bangladesh (IUB).
 
 ## Policy change: local-only credential handling
 
@@ -127,10 +127,11 @@ IRAS quirks handled:
 6. Extension host matches are limited to `https://iras.iub.edu.bd/*` and `https://irasv1.iub.edu.bd/*`.
 7. The app re-validates every uploaded field and ignores unknown fields.
 8. Never commit real credentials, tokens, or bridge exports; use fictional data in code, tests, and Git.
-9. Automatic handoff (`app-bridge.js`) loads at `document_start` on the listed IUB Genex origins (`localhost`, `127.0.0.1`, `iub-genex.vercel.app`, and `iub-genex.smsmorsalin.workers.dev`) so client-side navigation to `/import` still has a bridge, but it only answers while `location.pathname` is `/import`, replies only to a request from that page, and posts responses/live updates only to the same origin. Live updates use `chrome.storage.onChanged` on sanitized session data (session storage access is extended to extension content scripts for this; web pages still cannot read extension storage). It makes no network requests and adds no server.
+9. Automatic handoff (`app-bridge.js`) loads at `document_start` on the listed IUB Genex origins (`localhost`, `127.0.0.1`, `iub-genex.vercel.app`, and `iub-genex.smsmorsalin.workers.dev`). On any listed app page it can answer a same-origin installation probe without reading or returning IRAS data. It only reads and hands off sanitized data on `/import`, and posts responses/live updates only to the same origin. Live updates use `chrome.storage.onChanged` on sanitized session data (session storage access is extended to extension content scripts for this; web pages still cannot read extension storage). It makes no network requests and adds no server.
 10. Direct sync requires IRAS's observed `Referer: https://irasv1.iub.edu.bd/` check on `/v3/account/token`. A `declarativeNetRequestWithHostAccess` rule scoped to the extension's own requests to `https://iras.iub.edu.bd:8079/` sets that Referer; the rule cannot add credentials and does not affect normal browsing requests.
-11. Loading an unpacked extension folder is only for development. Real users should install a published store build once (Chrome Web Store / Edge Add-ons); store release is still pending.
-12. Live use is unofficial and unapproved by IUB; keep the risk and no-endorsement notices visible. Remove captured data (`Clear`) on shared PCs.
+11. Imported academic data is stored in app-origin `localStorage`. Any script executing on an allowed IUB Genex origin can read it; same-origin messaging is a transport boundary between the extension and app, not an XSS defense. Use a trusted browser profile and clear imports on shared devices.
+12. Loading an unpacked extension folder is only for development. Real users should install a published store build once (Chrome Web Store / Edge Add-ons); store release is still pending.
+13. Live use is unofficial and unapproved by IUB; keep the risk and no-endorsement notices visible. Remove captured data (`Clear`) on shared PCs.
 
 ## Permission request draft (updated, optional)
 

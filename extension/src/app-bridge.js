@@ -1,6 +1,8 @@
 (() => {
   const REQUEST_SOURCE = "iub-genex-app";
   const RESPONSE_SOURCE = "iub-genex-bridge";
+  const DETECT_REQUEST_TYPE = "iras-bridge-detect";
+  const DETECT_RESPONSE_TYPE = "iras-bridge-detected";
   const REQUEST_TYPE = "iras-bridge-request";
   const RESPONSE_TYPE = "iras-bridge-response";
   const UPDATE_TYPE = "iras-bridge-update";
@@ -72,12 +74,27 @@
     if (
       !message ||
       message.source !== REQUEST_SOURCE ||
-      message.type !== REQUEST_TYPE ||
+      (message.type !== REQUEST_TYPE &&
+        message.type !== DETECT_REQUEST_TYPE) ||
       typeof message.requestId !== "string" ||
       message.requestId.length > 100
     ) {
       return;
     }
+
+    if (message.type === DETECT_REQUEST_TYPE) {
+      window.postMessage(
+        {
+          source: RESPONSE_SOURCE,
+          type: DETECT_RESPONSE_TYPE,
+          requestId: message.requestId,
+          installed: true,
+        },
+        window.location.origin,
+      );
+      return;
+    }
+
     if (!onImportPage()) return;
 
     (async () => {

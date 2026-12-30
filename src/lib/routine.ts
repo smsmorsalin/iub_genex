@@ -20,6 +20,7 @@ export type RoutinePrefs = {
   earliestStart?: number | null;
   daysOff?: string[];
   limit?: number;
+  sectionChoices?: Record<string, string>;
 };
 
 const TIME_PATTERN = /^([ASMTWR]+):\s*(\d{2}):?(\d{2})-(\d{2}):?(\d{2})$/;
@@ -38,6 +39,24 @@ export function parseTime(slot: string): ParsedTime | null {
   const end = eh * 60 + em;
   if (end <= start) return null;
   return { days: [...new Set(days.split(""))], start, end };
+}
+
+export function getSectionHourBounds(
+  sections: readonly Pick<Section, "time">[],
+): { startHour: number; endHour: number } {
+  const times = sections
+    .map((section) => parseTime(section.time))
+    .filter((time): time is ParsedTime => time !== null);
+  if (times.length === 0) return { startHour: 8, endHour: 18 };
+
+  const startHour = Math.floor(
+    Math.min(...times.map((time) => time.start)) / 60,
+  );
+  const endHour = Math.max(
+    startHour + 1,
+    Math.ceil(Math.max(...times.map((time) => time.end)) / 60),
+  );
+  return { startHour, endHour };
 }
 
 export function clashes(
@@ -85,6 +104,8 @@ export function generateRoutines(
         (section) =>
           section.courseId === id &&
           section.seats > 0 &&
+          (!prefs.sectionChoices?.[id] ||
+            prefs.sectionChoices[id] === section.id) &&
           passesPrefs(section, prefs),
       ),
     )

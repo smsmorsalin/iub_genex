@@ -1,9 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import Link from "next/link";
 import {
-  ArrowUpRight,
   CheckCircle2,
   MessageSquarePlus,
   Send,
@@ -154,14 +152,7 @@ export default function FeedbackPage() {
                   Thanks — your feedback is saved.
                 </p>
                 <p className="mt-0.5">
-                  It is stored in this browser and listed below.{" "}
-                  <Link
-                    href="/portal"
-                    className="font-semibold text-brand underline-offset-2 hover:underline"
-                  >
-                    Open the owner portal
-                  </Link>{" "}
-                  to manage status and replies once the backend is connected.
+                  It is stored in this browser and listed below.
                 </p>
               </div>
             </div>
@@ -412,14 +403,7 @@ export default function FeedbackPage() {
 
             {sortedEntries.length === 0 ? (
               <p className="card-soft mt-4 px-4 py-5 text-xs leading-5 text-muted">
-                Nothing yet. Your submitted feedback will appear here, and the{" "}
-                <Link
-                  href="/portal"
-                  className="font-semibold text-brand underline-offset-2 hover:underline"
-                >
-                  owner portal
-                </Link>{" "}
-                can review its status.
+                Nothing yet. Your submitted feedback will appear here.
               </p>
             ) : (
               <ul className="mt-4 space-y-2.5">
@@ -463,12 +447,6 @@ export default function FeedbackPage() {
               </ul>
             )}
 
-            <Link
-              href="/portal"
-              className="btn btn-secondary mt-4 w-full text-xs"
-            >
-              Open owner portal <ArrowUpRight className="h-3.5 w-3.5" />
-            </Link>
           </section>
         </div>
       </div>

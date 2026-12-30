@@ -70,7 +70,7 @@ export default function AdvicePage() {
             — verify against current official IUB sources before making
             academic decisions. No AI model is involved in these calculations.
             Suggestions use your saved grade records (including graded rows
-            merged from your IRAS snapshot) and self-recorded attendance.
+            from your latest IRAS snapshot) and self-recorded attendance.
           </p>
           {importedAt && (
             <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
