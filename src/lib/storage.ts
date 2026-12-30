@@ -12,6 +12,7 @@ export const STORAGE_KEYS = {
   irasOnboarding: "iubgenex-iras-onboarding-v1",
   routinePlans: "iubgenex-course-plans-v1",
   routinePlansInitialized: "iubgenex-course-plans-initialized-v1",
+  adviceRetakes: "iubgenex-advice-retake-selections-v1",
   routinePlanNames: "iubgenex-course-plan-names-v1",
   routineSectionChoices: "iubgenex-course-section-choices-v1",
   routineSelectedCourses: "iubgenex-course-planning-selected-courses-v1",

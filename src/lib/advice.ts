@@ -59,6 +59,10 @@ export function buildAdvice(
 
     if (record.grade === "F") {
       const credits = Number(record.credits);
+      const gain =
+        totalCgpaCredits > 0 && Number.isFinite(credits) && credits > 0
+          ? (GRADE_POINTS.A * credits) / totalCgpaCredits
+          : 0;
       if (Number.isFinite(credits) && credits > 0) {
         maximumAddedGradePoints += GRADE_POINTS.A * credits;
         retakesAssumed += 1;
@@ -69,6 +73,7 @@ export function buildAdvice(
         courseCode: record.code,
         courseTitle: record.title,
         grade: record.grade,
+        gain,
         reason:
           "Latest grade is F. The planning notes treat F as a mandatory retake in the immediate next semester.",
       });

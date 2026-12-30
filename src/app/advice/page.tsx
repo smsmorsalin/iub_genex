@@ -41,12 +41,36 @@ export default function AdvicePage() {
     STORAGE_KEYS.irasImportedAt,
     null,
   );
+  const [retakeSelections, setRetakeSelections] = useStoredState<
+    Record<string, boolean>
+  >(STORAGE_KEYS.adviceRetakes, {});
 
   const courses = Array.isArray(storedCourses) ? storedCourses : DEFAULT_COURSES;
   const attendance = Array.isArray(storedAttendance)
     ? storedAttendance
     : DEFAULT_ATTENDANCE;
-  const advice = buildAdvice(courses, attendance);
+  const advice = buildAdvice(courses, attendance, courses.length);
+  const selectableRetakes = [...advice.mandatory, ...advice.improvements];
+  const includedRetakes = selectableRetakes.filter(
+    (item) => retakeSelections[item.id] !== false,
+  );
+  const selectedGain = includedRetakes.reduce(
+    (sum, item) => sum + (item.gain ?? 0),
+    0,
+  );
+  const projectedCgpa = Math.min(
+    4,
+    advice.projection.currentCgpa + selectedGain,
+  );
+  const totalSelectedGain = Math.max(
+    0,
+    projectedCgpa - advice.projection.currentCgpa,
+  );
+
+  function setRetakeIncluded(id: string, included: boolean) {
+    setRetakeSelections((current) => ({ ...current, [id]: included }));
+  }
+
   const total = advice.mandatory.length + advice.improvements.length + advice.attendance.length;
 
   return (
@@ -92,13 +116,22 @@ export default function AdvicePage() {
               Potential CGPA improvement
             </h2>
             <p className="mt-1 text-xs text-muted">
-              Assumes an A in every eligible mandatory and improvement retake.
+              Include or exclude courses below. Each included retake assumes an A.
             </p>
           </div>
-          <span className="badge badge-brand">
-            {advice.projection.retakesAssumed} retake
-            {advice.projection.retakesAssumed === 1 ? "" : "s"} included
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="badge badge-brand">
+              {includedRetakes.length} of {selectableRetakes.length} included
+            </span>
+            <button
+              type="button"
+              onClick={() => setRetakeSelections({})}
+              className="btn btn-ghost px-2.5 py-1.5 text-[10px]"
+              title="Include all eligible retakes in the estimate"
+            >
+              Reset defaults
+            </button>
+          </div>
         </div>
         <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
           <div className="card-soft min-w-0 px-4 py-3">
@@ -114,7 +147,7 @@ export default function AdvicePage() {
               Max CGPA
             </p>
             <p className="mt-1 text-base font-bold text-brand sm:text-xl">
-              {advice.projection.maxCgpa.toFixed(2)}
+              {projectedCgpa.toFixed(2)}
             </p>
           </div>
           <div className="card-soft min-w-0 px-4 py-3">
@@ -122,7 +155,7 @@ export default function AdvicePage() {
               Max gain
             </p>
             <p className="mt-1 text-base font-bold text-success sm:text-xl">
-              {formatGain(advice.projection.maxGain)}
+              {formatGain(totalSelectedGain)}
             </p>
           </div>
         </div>
@@ -183,13 +216,26 @@ export default function AdvicePage() {
                     <p className="mt-2 text-xs leading-5 text-muted">
                       {item.reason}
                     </p>
-                    <Link
-                      href="/cgpa"
-                      className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
-                    >
-                      Plan the retake in the CGPA calculator{" "}
-                      <ArrowUpRight className="h-3.5 w-3.5" />
-                    </Link>
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                      <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-ink-2">
+                        <input
+                          type="checkbox"
+                          checked={retakeSelections[item.id] !== false}
+                          onChange={(event) =>
+                            setRetakeIncluded(item.id, event.currentTarget.checked)
+                          }
+                          className="h-4 w-4 rounded"
+                        />
+                        Include in projected CGPA
+                      </label>
+                      <Link
+                        href="/cgpa"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline sm:ml-auto"
+                      >
+                        Plan the retake in the CGPA calculator{" "}
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
                   </div>
                 ))
               )}
@@ -213,8 +259,7 @@ export default function AdvicePage() {
               <span className="badge">{advice.improvements.length}</span>
             </div>
             <p className="mt-2 text-xs text-muted">
-              Ranked by maximum estimated CGPA gain = (4.00 − old grade point) ×
-              credits ÷ CGPA credits, assuming an A.
+              Courses with the largest possible CGPA increase appear first. Each estimate assumes you retake the course and earn an A; higher credit courses can have a larger effect on your CGPA.
             </p>
 
             <div className="mt-4 space-y-3">
@@ -250,10 +295,18 @@ export default function AdvicePage() {
                           <GradeBadge grade={item.grade as "C+"} />
                         )}
                       </div>
-                      <p className="mt-1.5 text-xs leading-5 text-muted">
-                        {item.reason}
-                      </p>
                     </div>
+                    <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 text-xs font-medium text-ink-2">
+                      <input
+                        type="checkbox"
+                        checked={retakeSelections[item.id] !== false}
+                        onChange={(event) =>
+                          setRetakeIncluded(item.id, event.currentTarget.checked)
+                        }
+                        className="h-4 w-4 rounded"
+                      />
+                      Include
+                    </label>
                   </div>
                 ))
               )}
