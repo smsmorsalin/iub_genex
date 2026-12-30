@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
+  BookOpen,
   Check,
   ClipboardCheck,
   Clock,
@@ -13,53 +14,86 @@ import {
   RefreshCw,
   Trash2,
   TriangleAlert,
+  UserRound,
 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { GradeBadge } from "@/components/grade-badge";
 import { formatDateTime } from "@/lib/datetime";
 import { DEFAULT_ATTENDANCE } from "@/lib/sample-data";
 import {
-  absencesUsed,
   attendancePercent,
-  attendanceStatus,
-  attendedNeededToRecover,
-  canStillMiss,
   overallAttendancePercent,
   type AttendanceRecord,
 } from "@/lib/attendance";
 import {
   buildIrasAttendanceCandidates,
+  listIrasAttendanceSemesters,
   parseIrasBridgeBundle,
   replaceIrasAttendance,
   type IrasBridgeBundle,
 } from "@/lib/iras";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
+import { GRADE_VALUES, type GradeValue } from "@/lib/grades";
 
-const STATUS_STYLES = {
-  safe: {
-    label: "On track",
-    badge: "badge-success",
-    text: "text-success",
-    bar: "from-emerald-500 to-teal-400",
-  },
-  watch: {
-    label: "Watch",
-    badge: "badge-warning",
-    text: "text-warning",
-    bar: "from-amber-500 to-yellow-400",
-  },
-  risk: {
-    label: "Below 60%",
-    badge: "badge-danger",
-    text: "text-danger",
-    bar: "from-rose-500 to-orange-400",
-  },
-  empty: {
-    label: "No classes yet",
-    badge: "",
-    text: "text-muted",
-    bar: "from-slate-400 to-slate-300",
-  },
-} as const;
+const GRADE_SET = new Set<string>(GRADE_VALUES);
+const SEASON_ORDER = ["Spring", "Summer", "Autumn", "Fall", "Winter"];
+
+function splitSemester(semester: string): { season: string; year: string } {
+  const clean = semester.trim();
+  const match = clean.match(
+    /^(spring|summer|autumn|fall|winter)\s+((?:19|20)\d{2})$/i,
+  );
+  if (match) {
+    return {
+      season: match[1].charAt(0).toUpperCase() + match[1].slice(1).toLowerCase(),
+      year: match[2],
+    };
+  }
+  const yearMatch = clean.match(/\b((?:19|20)\d{2})\b/);
+  const season = clean.replace(/\b((?:19|20)\d{2})\b/, "").trim() || clean;
+  return { season, year: yearMatch ? yearMatch[1] : "" };
+}
+
+function seasonRank(season: string): number {
+  const index = SEASON_ORDER.indexOf(season);
+  return index === -1 ? SEASON_ORDER.length : index;
+}
+
+type Tone = "success" | "danger" | "muted";
+
+function attendanceTone(percent: number | null): Tone {
+  if (percent === null) return "muted";
+  return percent < 60 ? "danger" : "success";
+}
+
+const TONE_PILL: Record<Tone, string> = {
+  success:
+    "border-[color-mix(in_srgb,var(--success)_24%,transparent)] bg-[color-mix(in_srgb,var(--success)_10%,transparent)] text-success",
+  danger:
+    "border-[color-mix(in_srgb,var(--danger)_24%,transparent)] bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] text-danger",
+  muted: "border-line bg-surface-2 text-muted",
+};
+
+const TONE_TEXT: Record<Tone, string> = {
+  success: "text-success",
+  danger: "text-danger",
+  muted: "text-muted",
+};
+
+const TONE_BAR: Record<Tone, string> = {
+  success: "bg-success",
+  danger: "bg-danger",
+  muted: "bg-muted",
+};
+
+function renderGrade(grade: string | undefined) {
+  const value = (grade ?? "").trim().toUpperCase();
+  if (!value) return "—";
+  if (GRADE_SET.has(value)) {
+    return <GradeBadge grade={value as GradeValue} />;
+  }
+  return <span className="badge font-mono">{value}</span>;
+}
 
 export default function AttendancePage() {
   const [storedRecords, setRecords, ready] = useStoredState<AttendanceRecord[]>(
@@ -79,51 +113,126 @@ export default function AttendancePage() {
     null,
   );
   const [importNotice, setImportNotice] = useState("");
+  const [selectedSemester, setSelectedSemester] = useState("");
   const [code, setCode] = useState("");
   const [title, setTitle] = useState("");
-  const [planned, setPlanned] = useState("30");
   const [formError, setFormError] = useState("");
 
-  const irasImportable = useMemo(() => {
+  const irasBundle = useMemo(() => {
     if (!bundleReady || !storedBundle) return null;
     const parsed = parseIrasBridgeBundle(storedBundle);
-    if (!parsed.ok) return null;
-    const result = buildIrasAttendanceCandidates(parsed.bundle);
-    return result.candidates.length > 0 ? result : null;
+    return parsed.ok ? parsed.bundle : null;
   }, [bundleReady, storedBundle]);
 
-  const overall = overallAttendancePercent(records);
-  const overallStatus = attendanceStatus(overall);
+  const semesterOptions = useMemo(
+    () => (irasBundle ? listIrasAttendanceSemesters(irasBundle) : []),
+    [irasBundle],
+  );
 
-  function importFromIras() {
-    if (!irasImportable) return;
-    const replaced = replaceIrasAttendance(irasImportable.candidates);
-    setRecords(replaced);
-    const semesterLabel = irasImportable.semester
-      ? ` from ${irasImportable.semester}`
-      : "";
-    setImportNotice(
-      `Replaced saved attendance with ${replaced.length} course${replaced.length === 1 ? "" : "s"}${semesterLabel} in your IRAS snapshot. Counts are unofficial IRAS class/attend values; planned totals default to classes held so far — set each planned total yourself. Confirm important decisions with your faculty or advisor.`,
+  const loadedSemester = useMemo(() => {
+    if (records.length === 0) return "";
+    const semesters = new Set<string>();
+    for (const record of records) {
+      const value = record.semester?.trim();
+      if (value) semesters.add(value);
+    }
+    if (semesters.size === 1) return Array.from(semesters)[0];
+    if (semesters.size > 1) return "Multiple semesters";
+    return semesterOptions[0]?.semester || "Self-recorded";
+  }, [records, semesterOptions]);
+
+  const loadedParts = splitSemester(loadedSemester);
+
+  const activeSelection =
+    selectedSemester &&
+    semesterOptions.some((option) => option.semester === selectedSemester)
+      ? selectedSemester
+      : loadedSemester &&
+          semesterOptions.some((option) => option.semester === loadedSemester)
+        ? loadedSemester
+        : (semesterOptions[0]?.semester ?? "");
+  const activeParts = splitSemester(activeSelection);
+
+  const hasStructuredSemesters =
+    semesterOptions.length > 0 &&
+    semesterOptions.every((option) => splitSemester(option.semester).year);
+  const yearOptions = Array.from(
+    new Set(
+      semesterOptions
+        .map((option) => splitSemester(option.semester).year)
+        .filter(Boolean),
+    ),
+  ).sort((a, b) => Number(b) - Number(a));
+  const seasonOptions = Array.from(
+    new Set(
+      semesterOptions
+        .filter(
+          (option) => splitSemester(option.semester).year === activeParts.year,
+        )
+        .map((option) => splitSemester(option.semester).season),
+    ),
+  ).sort((a, b) => seasonRank(a) - seasonRank(b));
+
+  const profile = irasBundle?.profile ?? null;
+  const advisor = useMemo(() => {
+    if (!irasBundle) return "";
+    const names = new Set<string>();
+    for (const row of irasBundle.catalogue) {
+      if (row.advisorName) names.add(row.advisorName);
+    }
+    return Array.from(names).sort((a, b) => a.localeCompare(b)).join(", ");
+  }, [irasBundle]);
+
+  const totalAttended = records.reduce((sum, record) => sum + record.attended, 0);
+  const totalHeld = records.reduce((sum, record) => sum + record.held, 0);
+  const overall = overallAttendancePercent(records);
+  const overallTone = attendanceTone(overall);
+
+  function changeYear(year: string) {
+    const currentSeason = activeParts.season;
+    const inYear = semesterOptions.filter(
+      (option) => splitSemester(option.semester).year === year,
     );
+    const next =
+      inYear.find(
+        (option) => splitSemester(option.semester).season === currentSeason,
+      ) ?? inYear[0];
+    if (next) setSelectedSemester(next.semester);
   }
 
-  function updateRecord(id: string, patch: Partial<AttendanceRecord>) {
-    setRecords((current) =>
-      (Array.isArray(current) ? current : DEFAULT_ATTENDANCE).map((record) =>
-        record.id === id ? { ...record, ...patch } : record,
-      ),
+  function changeSeason(season: string) {
+    const next = semesterOptions.find((option) => {
+      const parts = splitSemester(option.semester);
+      return parts.year === activeParts.year && parts.season === season;
+    });
+    if (next) setSelectedSemester(next.semester);
+  }
+
+  function loadSemester(semester: string) {
+    if (!irasBundle || !semester) return;
+    const built = buildIrasAttendanceCandidates(irasBundle, semester);
+    const replaced = replaceIrasAttendance(built.candidates);
+    const label = built.semester || semester;
+    setRecords(replaced);
+    setSelectedSemester(label);
+    setImportNotice(
+      `Loaded ${replaced.length} course${replaced.length === 1 ? "" : "s"} from ${label}.`,
     );
   }
 
   function mark(id: string, present: boolean) {
-    const record = records.find((item) => item.id === id);
-    if (!record) return;
-    const nextHeld = Math.min(record.plannedTotal, record.held + 1);
-    if (nextHeld === record.held) return;
-    updateRecord(id, {
-      held: nextHeld,
-      attended: present ? Math.min(nextHeld, record.attended + 1) : record.attended,
-    });
+    setRecords((current) =>
+      (Array.isArray(current) ? current : DEFAULT_ATTENDANCE).map((record) => {
+        if (record.id !== id) return record;
+        const nextHeld = record.held + 1;
+        return {
+          ...record,
+          held: nextHeld,
+          attended: present ? record.attended + 1 : record.attended,
+          plannedTotal: Math.max(record.plannedTotal, nextHeld),
+        };
+      }),
+    );
   }
 
   function removeRecord(id: string) {
@@ -138,13 +247,8 @@ export default function AttendancePage() {
     event.preventDefault();
     const cleanCode = code.trim().toUpperCase();
     const cleanTitle = title.trim();
-    const total = Number(planned);
     if (!cleanCode || !cleanTitle) {
       setFormError("Course code and title are required.");
-      return;
-    }
-    if (!Number.isFinite(total) || total < 1 || total > 100) {
-      setFormError("Planned classes must be between 1 and 100.");
       return;
     }
     setRecords((current) => [
@@ -155,37 +259,42 @@ export default function AttendancePage() {
         title: cleanTitle,
         held: 0,
         attended: 0,
-        plannedTotal: Math.floor(total),
+        plannedTotal: 0,
+        semester:
+          loadedSemester && loadedSemester !== "Multiple semesters"
+            ? loadedSemester
+            : "Self-recorded",
+        source: "manual" as const,
       },
     ]);
     setCode("");
     setTitle("");
-    setPlanned("30");
     setFormError("");
   }
 
   function resetDemo() {
     setRecords(DEFAULT_ATTENDANCE);
+    setImportNotice("");
   }
+
+  const showStudentCard = Boolean(profile || advisor || importedAt);
+  const importLabel = importedAt
+    ? formatDateTime(importedAt)
+    : irasBundle?.capturedAt
+      ? formatDateTime(irasBundle.capturedAt)
+      : "—";
 
   return (
     <div>
       <PageHeader
         eyebrow="Academic tools"
         title="Attendance"
-        description="Self-recorded class counts with a clear 60% planning threshold. This is unofficial and does not replace your IRAS attendance record."
+        description="Your semester-wise registered courses with class counts and percentages in one clear view. Imported counts are an unofficial copy from your own IRAS snapshot."
         actions={
           <>
             <span className="badge badge-warning">
-              <TriangleAlert className="h-3 w-3" /> Self-recorded, unofficial
+              <TriangleAlert className="h-3 w-3" /> Unofficial snapshot
             </span>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="btn btn-secondary no-print"
-            >
-              <Printer className="h-4 w-4" /> Print report
-            </button>
             {process.env.NODE_ENV !== "production" && (
               <button
                 type="button"
@@ -200,57 +309,135 @@ export default function AttendancePage() {
         }
       />
 
-      {irasImportable && (
-        <section className="card mb-5 flex flex-wrap items-center justify-between gap-3 border-[color-mix(in_srgb,var(--brand)_26%,transparent)] p-4 sm:p-5">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-ink">
-              IRAS snapshot has{" "}
-              {irasImportable.candidates.length} course
-              {irasImportable.candidates.length === 1 ? "" : "s"} with class
-              counts
-              {irasImportable.semester
-                ? ` for ${irasImportable.semester}`
-                : ""}
-            </p>
-            <p className="mt-1 text-[11px] leading-5 text-muted">
-              Uses the latest registered semester in your saved snapshot that
-              has class counts, including graded rows, from your own account.{" "}
-              {irasImportable.semester
-                ? `Selected semester: ${irasImportable.semester}. `
-                : ""}
-              Titles are matched from the registered row, program catalog, or
-              offered sections when available;{" "}
-              {irasImportable.missingTitles > 0
-                ? `${irasImportable.missingTitles} missing title${irasImportable.missingTitles === 1 ? " is" : "s are"} flagged. `
-                : "any missing title stays flagged. "}
-              IRAS does not include planned class totals, so they start at
-              classes held so far — set each planned total yourself.{" "}
-              {irasImportable.skipped > 0 &&
-                `${irasImportable.skipped} row${irasImportable.skipped === 1 ? "" : "s"} without usable counts were skipped. `}
-              <Link href="/import" className="font-semibold text-brand underline-offset-2 hover:underline">
-                Review snapshot
-              </Link>
-            </p>
-            {importedAt && (
-              <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
-                <Clock className="h-3.5 w-3.5" />
-                Last IRAS import:{" "}
-                <span className="font-semibold text-ink-2">
-                  {formatDateTime(importedAt)}
-                </span>
-              </p>
-            )}
+      {showStudentCard && (
+        <section className="card mb-5 p-5 sm:p-6">
+          <div className="flex items-center gap-2">
+            <span className="grid h-8 w-8 place-items-center rounded-xl bg-brand-soft text-brand">
+              <UserRound className="h-4 w-4" />
+            </span>
+            <h2 className="text-sm font-semibold text-ink sm:text-base">
+              Student Information
+            </h2>
           </div>
-          <button
-            type="button"
-            onClick={importFromIras}
-            disabled={!ready}
-            className="btn btn-primary no-print"
-          >
-            <Download className="h-4 w-4" /> Replace with IRAS attendance
-          </button>
+          <dl className="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">
+                Name
+              </dt>
+              <dd className="mt-0.5 break-words font-medium text-ink">
+                {profile?.studentName || "—"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">
+                Student ID
+              </dt>
+              <dd className="mt-0.5 break-words font-mono font-semibold text-ink">
+                {profile?.studentId || "—"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">
+                Advisor
+              </dt>
+              <dd className="mt-0.5 break-words font-medium text-ink">
+                {advisor || "—"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">
+                Last IRAS import
+              </dt>
+              <dd className="mt-0.5 flex items-center gap-1.5 text-ink">
+                <Clock className="h-3.5 w-3.5 shrink-0 text-muted" />
+                <span>{importLabel}</span>
+              </dd>
+            </div>
+          </dl>
         </section>
       )}
+
+      {/* Summary */}
+      <section className="mb-5 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <div className="card p-4 sm:p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-muted">
+                Overall attendance
+              </p>
+              <p
+                className={`mt-1.5 text-2xl font-semibold tracking-tight ${TONE_TEXT[overallTone]}`}
+              >
+                {overall === null ? "—" : `${overall.toFixed(1)}%`}
+              </p>
+            </div>
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+              <ClipboardCheck className="h-[18px] w-[18px]" />
+            </span>
+          </div>
+          <p className="mt-2 text-[11px] text-muted">
+            Across {records.length} course{records.length === 1 ? "" : "s"}
+          </p>
+        </div>
+
+        <div className="card p-4 sm:p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-muted">
+                Classes attended
+              </p>
+              <p className="mt-1.5 text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+                {totalAttended}{" "}
+                <span className="text-base font-medium text-muted">
+                  / {totalHeld}
+                </span>
+              </p>
+            </div>
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[color-mix(in_srgb,var(--success)_12%,transparent)] text-success">
+              <Check className="h-[18px] w-[18px]" />
+            </span>
+          </div>
+          <p className="mt-2 text-[11px] text-muted">Attended / classes held</p>
+        </div>
+
+        <div className="card p-4 sm:p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-muted">Courses loaded</p>
+              <p className="mt-1.5 text-2xl font-semibold tracking-tight text-ink">
+                {records.length}
+              </p>
+            </div>
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+              <BookOpen className="h-[18px] w-[18px]" />
+            </span>
+          </div>
+          <p className="mt-2 text-[11px] text-muted">Registered courses</p>
+        </div>
+
+        <div className="card p-4 sm:p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-muted">Semester loaded</p>
+              <p className="mt-1.5 break-words text-lg font-semibold tracking-tight text-ink sm:text-xl">
+                {loadedSemester || "—"}
+              </p>
+            </div>
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] text-warning">
+              <BookOpen className="h-[18px] w-[18px]" />
+            </span>
+          </div>
+          <p className="mt-2 text-[11px] text-muted">
+            {loadedParts.year
+              ? `Year ${loadedParts.year}`
+              : records.some((record) => record.source === "iras")
+                ? "IRAS snapshot"
+                : loadedSemester
+                  ? "Self-recorded"
+                  : "Load from snapshot"}
+          </p>
+        </div>
+      </section>
 
       {importNotice && (
         <p
@@ -261,264 +448,363 @@ export default function AttendancePage() {
         </p>
       )}
 
-      {/* Overall */}
-      <section className="card mb-5 overflow-hidden">
-        <div className="grid gap-6 p-5 sm:p-6 md:grid-cols-[1fr_auto] md:items-center">
-          <div>
-            <p className="eyebrow">Overall attendance</p>
-            <div className="mt-2 flex flex-wrap items-end gap-3">
-              <p
-                className={`text-4xl font-semibold tracking-tight ${
-                  STATUS_STYLES[overallStatus].text
-                }`}
-              >
-                {overall === null ? "—" : `${overall.toFixed(1)}%`}
-              </p>
-              <span className={`badge ${STATUS_STYLES[overallStatus].badge}`}>
-                {STATUS_STYLES[overallStatus].label}
+      {/* Semester-wise registered courses */}
+      <section className="card overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-line px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+                <BookOpen className="h-4 w-4" />
               </span>
+              <h2 className="text-sm font-semibold text-ink sm:text-base">
+                Semester-wise Registered Courses
+              </h2>
             </div>
-            <p className="mt-2 text-xs text-muted">
-              {records.reduce((sum, r) => sum + r.attended, 0)} attended of{" "}
-              {records.reduce((sum, r) => sum + r.held, 0)} recorded classes
-              across {records.length} course{records.length === 1 ? "" : "s"}.
-            </p>
-            <div className="relative mt-4 h-2.5 max-w-xl overflow-hidden rounded-full bg-surface-3">
-              <div
-                className={`h-full rounded-full bg-gradient-to-r ${
-                  STATUS_STYLES[overallStatus].bar
-                }`}
-                style={{ width: `${Math.min(100, overall ?? 0)}%` }}
-              />
-              <span
-                className="absolute inset-y-0 w-px bg-ink/40"
-                style={{ left: "60%" }}
-                aria-hidden
-              />
-            </div>
-            <p className="mt-1.5 text-[10px] text-muted">
-              Marker shows the 60% threshold.
+            <p className="mt-1.5 text-[11px] leading-5 text-muted">
+              {loadedSemester
+                ? `Showing ${loadedSemester} · ${records.length} course${records.length === 1 ? "" : "s"}`
+                : "No semester loaded yet"}
+              {bundleReady &&
+                semesterOptions.length > 0 &&
+                " · Pick a year and semester, then click Load"}
             </p>
           </div>
 
-          <div className="card-soft flex items-center gap-3 p-4 md:max-w-[280px]">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
-              <ClipboardCheck className="h-5 w-5" />
-            </span>
-            <p className="text-[11px] leading-4 text-muted">
-              A 60% threshold is a planning note from the project guide. Confirm
-              current rules with IUB before relying on it.
+          {semesterOptions.length > 0 && activeSelection && (
+            <div className="no-print flex flex-wrap items-end gap-2">
+              {hasStructuredSemesters ? (
+                <>
+                  <label className="block">
+                    <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-muted">
+                      Year
+                    </span>
+                    <select
+                      className="input w-[108px] px-3 py-2 text-xs"
+                      value={activeParts.year}
+                      onChange={(event) => changeYear(event.target.value)}
+                    >
+                      {yearOptions.map((year) => (
+                        <option key={year} value={year}>
+                          {year}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-muted">
+                      Semester
+                    </span>
+                    <select
+                      className="input w-[122px] px-3 py-2 text-xs"
+                      value={activeParts.season}
+                      onChange={(event) => changeSeason(event.target.value)}
+                    >
+                      {seasonOptions.map((season) => (
+                        <option key={season} value={season}>
+                          {season}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              ) : (
+                <label className="block">
+                  <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-muted">
+                    Semester
+                  </span>
+                  <select
+                    className="input w-[168px] px-3 py-2 text-xs"
+                    value={activeSelection}
+                    onChange={(event) =>
+                      setSelectedSemester(event.target.value)
+                    }
+                  >
+                    {semesterOptions.map((option) => (
+                      <option key={option.semester} value={option.semester}>
+                        {option.semester}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <button
+                type="button"
+                onClick={() => loadSemester(activeSelection)}
+                disabled={!ready}
+                className="btn btn-primary px-4 py-2 text-xs"
+              >
+                <Download className="h-4 w-4" /> Load
+              </button>
+            </div>
+          )}
+        </div>
+
+        {activeSelection &&
+          loadedSemester &&
+          activeSelection !== loadedSemester &&
+          !importNotice && (
+            <p className="no-print border-b border-line bg-[color-mix(in_srgb,var(--warning)_8%,transparent)] px-4 py-2 text-[11px] text-muted sm:px-6">
+              Selected {activeSelection}. Click Load to replace the displayed
+              courses.
             </p>
+          )}
+
+        {records.length === 0 ? (
+          <div className="px-4 py-12 text-center sm:px-6">
+            <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-brand-soft text-brand">
+              <BookOpen className="h-5 w-5" />
+            </div>
+            <h2 className="mt-3 text-sm font-semibold text-ink">
+              No courses loaded yet
+            </h2>
+            <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted">
+              {semesterOptions.length > 0
+                ? "Choose the year and semester above, then click Load to show your attendance."
+                : "Import your IRAS snapshot from the extension, then come back here to load your semester courses."}
+            </p>
+            {semesterOptions.length === 0 && (
+              <Link href="/import" className="btn btn-primary mt-4 text-xs">
+                <Download className="h-4 w-4" /> Go to IRAS import
+              </Link>
+            )}
           </div>
+        ) : (
+          <>
+            {/* Mobile list */}
+            <ul className="md:hidden">
+              {records.map((record) => {
+                const percent = attendancePercent(record);
+                const tone = attendanceTone(percent);
+                return (
+                  <li
+                    key={record.id}
+                    className="border-b border-line p-4 last:border-b-0"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-mono text-xs font-bold text-brand">
+                          {record.code}
+                        </p>
+                        <p className="mt-0.5 text-sm font-semibold text-ink">
+                          {record.title || "Untitled course"}
+                        </p>
+                      </div>
+                      <div className="shrink-0">{renderGrade(record.grade)}</div>
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
+                      {record.section !== null &&
+                        record.section !== undefined && (
+                          <span>Sec {record.section}</span>
+                        )}
+                      {record.room && <span>Room {record.room}</span>}
+                      {record.classTime && <span>{record.classTime}</span>}
+                    </div>
+                    <div className="mt-3 flex items-center justify-between gap-3">
+                      <span
+                        className={`inline-flex items-center rounded-lg border px-2 py-0.5 font-mono text-[11px] font-semibold ${TONE_PILL[tone]}`}
+                      >
+                        {record.attended} / {record.held}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <div className="h-1.5 w-20 overflow-hidden rounded-full bg-surface-3">
+                          <div
+                            className={`h-full rounded-full ${TONE_BAR[tone]}`}
+                            style={{ width: `${Math.min(100, percent ?? 0)}%` }}
+                          />
+                        </div>
+                        <span
+                          className={`min-w-[52px] text-right font-mono text-xs font-semibold ${TONE_TEXT[tone]}`}
+                        >
+                          {percent === null ? "—" : `${percent.toFixed(2)}%`}
+                        </span>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {/* Desktop table */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[820px] border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-line bg-surface-2 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                    <th className="px-4 py-3 pl-6 font-semibold">Code</th>
+                    <th className="px-4 py-3 font-semibold">Name</th>
+                    <th className="px-4 py-3 text-center font-semibold">Sec</th>
+                    <th className="px-4 py-3 font-semibold">Room</th>
+                    <th className="px-4 py-3 font-semibold">Time</th>
+                    <th className="px-4 py-3 text-center font-semibold">
+                      Attendance*
+                    </th>
+                    <th className="px-4 py-3 text-center font-semibold">%</th>
+                    <th className="px-4 py-3 pr-6 text-center font-semibold">
+                      Grade
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {records.map((record) => {
+                    const percent = attendancePercent(record);
+                    const tone = attendanceTone(percent);
+                    return (
+                      <tr
+                        key={record.id}
+                        className="border-b border-line last:border-b-0 hover:bg-surface-2"
+                      >
+                        <td className="whitespace-nowrap px-4 py-3.5 pl-6 font-mono text-xs font-bold text-brand">
+                          {record.code}
+                        </td>
+                        <td className="px-4 py-3.5 text-sm font-medium text-ink">
+                          {record.title || "Untitled course"}
+                        </td>
+                        <td className="px-4 py-3.5 text-center text-xs text-ink-2">
+                          {record.section ?? "—"}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 text-xs text-ink-2">
+                          {record.room || "—"}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[11px] text-ink-2">
+                          {record.classTime || "—"}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 text-center">
+                          <span
+                            className={`inline-flex items-center rounded-lg border px-2 py-0.5 font-mono text-[11px] font-semibold ${TONE_PILL[tone]}`}
+                          >
+                            {record.attended} / {record.held}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 text-center">
+                          <span
+                            className={`inline-flex min-w-[68px] items-center justify-center rounded-lg border px-2 py-0.5 font-mono text-[11px] font-semibold ${TONE_PILL[tone]}`}
+                          >
+                            {percent === null
+                              ? "—"
+                              : `${percent.toFixed(2)}%`}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 pr-6 text-center">
+                          {renderGrade(record.grade)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        <div className="no-print flex flex-col gap-3 border-t border-line px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="btn btn-secondary w-fit text-xs"
+          >
+            <Printer className="h-4 w-4" /> Attendance Report
+          </button>
+          <p className="text-[11px] leading-5 text-muted">
+            * Counts are an unofficial copy from your own IRAS snapshot. Confirm
+            important decisions with your faculty or advisor.
+          </p>
         </div>
       </section>
 
-      {/* Course cards */}
-      <section className="grid gap-4 md:grid-cols-2">
-        {records.map((record) => {
-          const percent = attendancePercent(record);
-          const status = attendanceStatus(percent);
-          const styles = STATUS_STYLES[status];
-          const remaining = canStillMiss(record);
-          const recovery = attendedNeededToRecover(record);
-          const used = absencesUsed(record);
-          const full = record.held >= record.plannedTotal;
-          const absentDisabled = full;
-          const presentDisabled = full;
+      {/* Optional manual controls, collapsed to keep the main view clean */}
+      <details className="card no-print mt-5 p-5 sm:p-6">
+        <summary className="cursor-pointer select-none text-sm font-semibold text-ink">
+          Edit counts or add a course
+        </summary>
+        <p className="mt-2 text-[11px] leading-5 text-muted">
+          Optional. Counts are stored only in this browser. Loaded IRAS counts
+          stay unofficial unless you update them yourself.
+        </p>
 
-          return (
-            <article key={record.id} className="card animate-in p-5">
-              <div className="flex items-start justify-between gap-3">
+        {records.length > 0 && (
+          <div className="mt-4 space-y-2">
+            {records.map((record) => (
+              <div
+                key={record.id}
+                className="card-soft flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"
+              >
                 <div className="min-w-0">
                   <p className="font-mono text-[11px] font-bold text-brand">
                     {record.code}
                   </p>
-                  <h2 className="mt-0.5 truncate text-sm font-semibold text-ink">
-                    {record.title}
-                  </h2>
+                  <p className="truncate text-xs text-ink-2">
+                    {record.title || "Untitled course"} · {record.attended} /{" "}
+                    {record.held}
+                  </p>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  {record.source === "iras" && (
-                    <span className="badge px-2 py-0.5 text-[9px]">
-                      IRAS snapshot
-                    </span>
-                  )}
-                  <span className={`badge ${styles.badge}`}>{styles.label}</span>
+                  <button
+                    type="button"
+                    onClick={() => mark(record.id, false)}
+                    className="btn btn-secondary px-2.5 py-1.5 text-[11px]"
+                  >
+                    <Minus className="h-3 w-3" /> Absent
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => mark(record.id, true)}
+                    className="btn btn-primary px-2.5 py-1.5 text-[11px]"
+                  >
+                    <Check className="h-3 w-3" /> Present
+                  </button>
                   <button
                     type="button"
                     onClick={() => removeRecord(record.id)}
                     aria-label={`Delete ${record.code} attendance`}
-                    className="btn btn-ghost no-print h-8 w-8 p-0 text-muted hover:text-danger"
+                    className="btn btn-ghost h-8 w-8 p-0 text-muted hover:text-danger"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
-
-              <div className="mt-4 flex items-end justify-between gap-3">
-                <p
-                  className={`text-3xl font-semibold tracking-tight ${styles.text}`}
-                >
-                  {percent === null ? "—" : `${percent.toFixed(1)}%`}
-                </p>
-                <p className="text-xs text-muted">
-                  {record.attended} / {record.held} classes
-                </p>
-              </div>
-
-              {record.source === "iras" && (
-                <p className="mt-1.5 text-[10px] leading-4 text-muted">
-                  Counts came from your IRAS snapshot; the planned total below is
-                  your own estimate, not an official IUB number.
-                </p>
-              )}
-
-              <div className="relative mt-2.5 h-2 overflow-hidden rounded-full bg-surface-3">
-                <div
-                  className={`h-full rounded-full bg-gradient-to-r ${styles.bar}`}
-                  style={{ width: `${Math.min(100, percent ?? 0)}%` }}
-                />
-                <span
-                  className="absolute inset-y-0 w-px bg-ink/40"
-                  style={{ left: "60%" }}
-                  aria-hidden
-                />
-              </div>
-
-              <div className="mt-4 grid grid-cols-2 gap-2 text-[11px]">
-                <div className="card-soft px-3 py-2">
-                  <p className="text-muted">Absences used</p>
-                  <p className="mt-0.5 text-sm font-semibold text-ink">
-                    {used}
-                  </p>
-                </div>
-                <div className="card-soft px-3 py-2">
-                  <p className="text-muted">
-                    {remaining >= 0 ? "Can still miss" : "Over the limit by"}
-                  </p>
-                  <p
-                    className={`mt-0.5 text-sm font-semibold ${
-                      remaining < 0 ? "text-danger" : "text-ink"
-                    }`}
-                  >
-                    {Math.abs(remaining)} class
-                    {Math.abs(remaining) === 1 ? "" : "es"}
-                  </p>
-                </div>
-              </div>
-
-              {status === "risk" && recovery > 0 && (
-                <p className="mt-3 rounded-xl border border-[color-mix(in_srgb,var(--danger)_22%,transparent)] bg-[color-mix(in_srgb,var(--danger)_8%,transparent)] px-3 py-2 text-[11px] leading-5 text-ink-2">
-                  Attend the next{" "}
-                  <span className="font-semibold text-danger">
-                    {recovery} class{recovery === 1 ? "" : "es"}
-                  </span>{" "}
-                  to get back to 60%.
-                </p>
-              )}
-
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                <label className="flex items-center gap-2 text-[11px] text-muted">
-                  Planned
-                  <input
-                    type="number"
-                    min={Math.max(1, record.held)}
-                    max="100"
-                    className="input w-[68px] px-2 py-1 text-center text-xs"
-                    value={record.plannedTotal}
-                    onChange={(event) => {
-                      const value = Number(event.target.value);
-                      if (!Number.isFinite(value)) return;
-                      updateRecord(record.id, {
-                        plannedTotal: Math.max(
-                          record.held,
-                          Math.min(100, Math.max(0, Math.floor(value))),
-                        ),
-                      });
-                    }}
-                  />
-                </label>
-
-                <div className="no-print flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={absentDisabled}
-                    onClick={() => mark(record.id, false)}
-                    className="btn btn-secondary px-3 py-2 text-xs"
-                  >
-                    <Minus className="h-3.5 w-3.5" /> Absent
-                  </button>
-                  <button
-                    type="button"
-                    disabled={presentDisabled}
-                    onClick={() => mark(record.id, true)}
-                    className="btn btn-primary px-3 py-2 text-xs"
-                  >
-                    <Check className="h-3.5 w-3.5" /> Present
-                  </button>
-                </div>
-              </div>
-              {full && (
-                <p className="mt-2 text-[10px] text-muted">
-                  All {record.plannedTotal} planned classes are recorded.
-                </p>
-              )}
-            </article>
-          );
-        })}
-      </section>
-
-      {/* Add course */}
-      <form
-        onSubmit={addCourse}
-        className="card no-print mt-5 p-5 sm:p-6"
-        aria-label="Add a course to track attendance"
-      >
-        <h2 className="text-sm font-semibold text-ink">Add course to track</h2>
-        <div className="mt-3 grid gap-3 sm:grid-cols-[150px_minmax(0,1fr)_120px_auto] sm:items-end">
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-medium text-ink-2">
-              Course code
-            </span>
-            <input
-              className="input"
-              placeholder="e.g. CSE 220"
-              value={code}
-              onChange={(event) => setCode(event.target.value)}
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-medium text-ink-2">
-              Course title
-            </span>
-            <input
-              className="input"
-              placeholder="e.g. Algorithms"
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-medium text-ink-2">
-              Planned classes
-            </span>
-            <input
-              className="input"
-              type="number"
-              min="1"
-              max="100"
-              value={planned}
-              onChange={(event) => setPlanned(event.target.value)}
-            />
-          </label>
-          <button type="submit" className="btn btn-primary">
-            <Plus className="h-4 w-4" /> Add
-          </button>
-        </div>
-        {formError && (
-          <p className="mt-2 text-xs text-danger">{formError}</p>
+            ))}
+          </div>
         )}
-      </form>
+
+        <form
+          onSubmit={addCourse}
+          className="mt-5"
+          aria-label="Add a course to track attendance"
+        >
+          <h2 className="text-sm font-semibold text-ink">
+            Add course to track
+          </h2>
+          <div className="mt-3 grid gap-3 sm:grid-cols-[150px_minmax(0,1fr)_auto] sm:items-end">
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium text-ink-2">
+                Course code
+              </span>
+              <input
+                className="input"
+                placeholder="e.g. CSE 220"
+                value={code}
+                onChange={(event) => setCode(event.target.value)}
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium text-ink-2">
+                Course title
+              </span>
+              <input
+                className="input"
+                placeholder="e.g. Algorithms"
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+              />
+            </label>
+            <button type="submit" className="btn btn-primary">
+              <Plus className="h-4 w-4" /> Add
+            </button>
+          </div>
+          {formError && (
+            <p className="mt-2 text-xs text-danger">{formError}</p>
+          )}
+        </form>
+      </details>
 
       <p className="mt-5 text-[11px] leading-5 text-muted">
         Attendance is self-recorded or imported from your own IRAS snapshot and

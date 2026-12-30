@@ -143,6 +143,7 @@ describe("sanitizeRegisteredCourses", () => {
         held: 14,
         attended: 14,
         classTime: "",
+        room: "402",
       },
     ]);
     expect(JSON.stringify(result)).not.toContain("Real Student");

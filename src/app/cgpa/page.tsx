@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowDownRight,
@@ -9,16 +9,11 @@ import {
   Clock,
   GraduationCap,
   Plus,
-  RotateCcw,
   Trash2,
   TrendingUp,
 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { formatDateTime } from "@/lib/datetime";
-import {
-  DEFAULT_CALC_ROWS,
-  DEFAULT_COURSES,
-} from "@/lib/sample-data";
 import {
   GRADE_POINTS,
   GRADE_VALUES,
@@ -53,11 +48,11 @@ function effectiveCredits(rows: CgpaRow[], prevCredits: number) {
 export default function CgpaPage() {
   const [rows, setRows, rowsReady] = useStoredState<CgpaRow[]>(
     STORAGE_KEYS.calc,
-    DEFAULT_CALC_ROWS,
+    [],
   );
   const [storedCourses] = useStoredState<CourseRecord[]>(
     STORAGE_KEYS.grades,
-    DEFAULT_COURSES,
+    [],
   );
   const [storedBundle, , bundleReady] = useStoredState<IrasBridgeBundle | null>(
     STORAGE_KEYS.irasBundle,
@@ -72,8 +67,28 @@ export default function CgpaPage() {
   const [prevCredits, setPrevCredits] = useState("");
   const [loadedFromGrades, setLoadedFromGrades] = useState(false);
 
-  const safeRows = Array.isArray(rows) ? rows : DEFAULT_CALC_ROWS;
-  const courses = Array.isArray(storedCourses) ? storedCourses : DEFAULT_COURSES;
+  const safeRows = Array.isArray(rows) ? rows : [];
+  const courses = Array.isArray(storedCourses) ? storedCourses : [];
+
+  useEffect(() => {
+    if (!rowsReady || !Array.isArray(rows)) return;
+    const isOldDemo =
+      rows.length === 2 &&
+      rows[0]?.id === "calc-1" &&
+      rows[0]?.label === "Course 1" &&
+      rows[0]?.credits === 3 &&
+      rows[0]?.grade === "A" &&
+      rows[0]?.oldGrade === "" &&
+      rows[1]?.id === "calc-2" &&
+      rows[1]?.label === "Course 2" &&
+      rows[1]?.credits === 3 &&
+      rows[1]?.grade === "B" &&
+      rows[1]?.oldGrade === "";
+    if (isOldDemo) {
+      // Remove only the exact seed rows from older app versions.
+      setRows([]);
+    }
+  }, [rows, rowsReady, setRows]);
 
   const prevCgpaNum = Math.min(4, Math.max(0, Number(prevCgpa) || 0));
   const prevCreditsNum = Math.max(0, Number(prevCredits) || 0);
@@ -120,7 +135,7 @@ export default function CgpaPage() {
 
   function updateRow(id: string, patch: Partial<CgpaRow>) {
     setRows((current) =>
-      (Array.isArray(current) ? current : DEFAULT_CALC_ROWS).map((row) =>
+      (Array.isArray(current) ? current : []).map((row) =>
         row.id === id ? { ...row, ...patch } : row,
       ),
     );
@@ -129,24 +144,17 @@ export default function CgpaPage() {
   function addRow() {
     const id = `calc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     setRows((current) => [
-      ...(Array.isArray(current) ? current : DEFAULT_CALC_ROWS),
+      ...(Array.isArray(current) ? current : []),
       { id, label: "", credits: 3, grade: "A", oldGrade: "" },
     ]);
   }
 
   function removeRow(id: string) {
     setRows((current) =>
-      (Array.isArray(current) ? current : DEFAULT_CALC_ROWS).filter(
+      (Array.isArray(current) ? current : []).filter(
         (row) => row.id !== id,
       ),
     );
-  }
-
-  function loadDemo() {
-    setPrevCgpa("");
-    setPrevCredits("");
-    setRows(DEFAULT_CALC_ROWS);
-    setLoadedFromGrades(false);
   }
 
   function useMyGrades() {
@@ -164,11 +172,6 @@ export default function CgpaPage() {
         description="Transparent, deterministic math. Add new courses or a retake and see the exact result immediately. Unofficial — verify the grade scale against the current IUB Green Book."
         actions={
           <>
-            {process.env.NODE_ENV !== "production" && (
-              <button type="button" onClick={loadDemo} className="btn btn-secondary">
-                <RotateCcw className="h-4 w-4" /> Load demo
-              </button>
-            )}
             <button
               type="button"
               onClick={useMyGrades}
@@ -378,13 +381,14 @@ export default function CgpaPage() {
                 </span>
               </div>
               <p className="mt-4 text-5xl font-semibold tracking-tight">
-                {result.toFixed(2)}
+                {totalCredits > 0 ? result.toFixed(2) : "—"}
               </p>
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                <span className="text-white/75">
-                  Exact: {result.toFixed(4)}
-                </span>
-                {delta !== null && (
+              {totalCredits > 0 && (
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                  <span className="text-white/75">
+                    Exact: {result.toFixed(4)}
+                  </span>
+                  {delta !== null && (
                   <span
                     className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                       delta >= 0
@@ -400,8 +404,9 @@ export default function CgpaPage() {
                     {delta >= 0 ? "+" : ""}
                     {delta.toFixed(2)} vs previous
                   </span>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="space-y-3 p-5">

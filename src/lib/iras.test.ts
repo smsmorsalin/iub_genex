@@ -5,6 +5,7 @@ import {
   buildIrasAttendanceCandidates,
   buildIrasGradeCandidates,
   irasBundleToSections,
+  listIrasAttendanceSemesters,
   mergeIrasAttendance,
   mergeIrasGrades,
   parseIrasBridgeBundle,
@@ -224,6 +225,7 @@ describe("parseIrasBridgeBundle", () => {
         "courseId",
         "grade",
         "held",
+        "room",
         "section",
         "semester",
       ].sort(),
@@ -483,6 +485,7 @@ const currentBundle = (): IrasBridgeBundle => ({
       held: 12,
       attended: 10,
       classTime: "ST: 08:00-09:30",
+      room: "BC6008",
     },
     {
       courseId: "CSE 210",
@@ -492,6 +495,7 @@ const currentBundle = (): IrasBridgeBundle => ({
       held: 14,
       attended: 7,
       classTime: "MW: 11:20-12:50",
+      room: "C4004",
       courseName: "Electronics I",
     },
     {
@@ -511,6 +515,7 @@ const currentBundle = (): IrasBridgeBundle => ({
       held: 8,
       attended: 9,
       classTime: "MW: 08:00-09:30",
+      room: "C3001",
     },
     {
       courseId: "CSE 201",
@@ -520,6 +525,7 @@ const currentBundle = (): IrasBridgeBundle => ({
       held: 10,
       attended: 6,
       classTime: "MW: 08:00-09:30",
+      room: "BC6008",
     },
     {
       courseId: "ENG 101",
@@ -715,6 +721,8 @@ describe("buildIrasAttendanceCandidates", () => {
         semester: "Spring 2027",
         section: 2,
         classTime: "MW: 08:00-09:30",
+        room: "BC6008",
+        grade: "",
       },
       {
         courseId: "PHY 101",
@@ -724,6 +732,33 @@ describe("buildIrasAttendanceCandidates", () => {
         semester: "Spring 2027",
         section: 1,
         classTime: "MW: 08:00-09:30",
+        room: "C3001",
+        grade: "",
+      },
+    ]);
+  });
+
+  it("lists semesters with usable counts newest first", () => {
+    expect(listIrasAttendanceSemesters(currentBundle())).toEqual([
+      { semester: "Spring 2027", courseCount: 2 },
+      { semester: "Autumn 2026", courseCount: 1 },
+    ]);
+  });
+
+  it("can load a specific earlier semester when one is requested", () => {
+    const result = buildIrasAttendanceCandidates(currentBundle(), "Autumn 2026");
+    expect(result.semester).toBe("Autumn 2026");
+    expect(result.candidates).toEqual([
+      {
+        courseId: "CSE 210",
+        title: "Electronics I",
+        held: 14,
+        attended: 7,
+        semester: "Autumn 2026",
+        section: 1,
+        classTime: "MW: 11:20-12:50",
+        room: "C4004",
+        grade: "C+",
       },
     ]);
   });
@@ -1068,6 +1103,8 @@ describe("replaceIrasAttendance", () => {
         held: 10,
         attended: 8,
         classTime: "ST: 08:00-09:30",
+        room: "BC6008",
+        grade: "A",
       },
     ]);
 
@@ -1080,6 +1117,11 @@ describe("replaceIrasAttendance", () => {
         attended: 8,
         plannedTotal: 10,
         source: "iras",
+        semester: "Autumn 2026",
+        section: 1,
+        room: "BC6008",
+        classTime: "ST: 08:00-09:30",
+        grade: "A",
       },
     ]);
   });

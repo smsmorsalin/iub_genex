@@ -177,6 +177,7 @@ export function sanitizeRegisteredCourses(payload) {
       attended:
         attended !== null && held !== null ? Math.min(attended, held) : attended,
       classTime: cleanText(row.classTime ?? row.timeSlot ?? row.time, 60),
+      room: cleanText(row.roomId ?? row.room, 32),
     };
     const courseName = cleanText(row.courseName, 120);
     if (courseName) record.courseName = courseName;

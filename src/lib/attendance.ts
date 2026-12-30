@@ -6,6 +6,11 @@ export type AttendanceRecord = {
   attended: number;
   plannedTotal: number;
   source?: "manual" | "iras";
+  semester?: string;
+  section?: number | null;
+  room?: string;
+  classTime?: string;
+  grade?: string;
 };
 
 export const ATTENDANCE_THRESHOLD = 0.6;

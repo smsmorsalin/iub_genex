@@ -34,6 +34,7 @@ export type IrasRegisteredCourse = {
   held: number | null;
   attended: number | null;
   classTime: string;
+  room?: string;
   courseName?: string;
   credits?: number;
   groupName?: string;
@@ -192,6 +193,7 @@ function cleanRegisteredRow(row: unknown): IrasRegisteredCourse | null {
     attended:
       attended !== null && held !== null ? Math.min(attended, held) : attended,
     classTime: cleanText(row.classTime, 60),
+    room: cleanText(row.room, 32),
   };
   const courseName = cleanText(row.courseName, 120);
   if (courseName) cleaned.courseName = courseName;
@@ -433,6 +435,13 @@ export type IrasAttendanceCandidate = {
   semester: string;
   section: number | null;
   classTime: string;
+  room: string;
+  grade: string;
+};
+
+export type IrasAttendanceSemesterOption = {
+  semester: string;
+  courseCount: number;
 };
 
 function hasUsableAttendanceCounts(row: IrasRegisteredCourse): boolean {
@@ -447,18 +456,84 @@ function compareSemesterKeys(
   return a[1] - b[1];
 }
 
+function dedupeSemesterRows(
+  rows: IrasRegisteredCourse[],
+): IrasRegisteredCourse[] {
+  // One row per course inside one semester. Prefer a row that has actual
+  // class counts; otherwise keep the later row (latest attempt).
+  const byCourse = new Map<string, IrasRegisteredCourse>();
+  for (const row of rows) {
+    const key = normalizeCourseCode(row.courseId);
+    const existing = byCourse.get(key);
+    if (!existing) {
+      byCourse.set(key, row);
+      continue;
+    }
+    const rowUsable = hasUsableAttendanceCounts(row);
+    const existingUsable = hasUsableAttendanceCounts(existing);
+    if (rowUsable || !existingUsable) byCourse.set(key, row);
+  }
+  return Array.from(byCourse.values());
+}
+
 /**
- * Selects registered rows from the latest semester that has class counts.
- * IRAS returns every registered semester (often unordered, with graded rows
- * and repeated attempts), so selecting only "in-progress" rows or overwriting
- * by course across semesters can mix attempts or return nothing. Graded rows
- * from the latest semester are valid attendance history and stay eligible.
+ * Lists registered semesters that have at least one course with usable class
+ * counts, newest first. Used by the Attendance semester/year pickers.
+ */
+export function listIrasAttendanceSemesters(
+  bundle: IrasBridgeBundle,
+): IrasAttendanceSemesterOption[] {
+  const bySemester = new Map<
+    string,
+    { semester: string; courses: Set<string> }
+  >();
+  for (const row of bundle.registeredCourses) {
+    if (!hasUsableAttendanceCounts(row)) continue;
+    const semester = row.semester.trim() || "Unknown semester";
+    const key = semester.toLowerCase();
+    let entry = bySemester.get(key);
+    if (!entry) {
+      entry = { semester, courses: new Set() };
+      bySemester.set(key, entry);
+    }
+    entry.courses.add(normalizeCourseCode(row.courseId));
+  }
+  return Array.from(bySemester.values())
+    .map((entry) => ({
+      semester: entry.semester,
+      courseCount: entry.courses.size,
+    }))
+    .sort((a, b) => {
+      const keyA = semesterSortKey(a.semester);
+      const keyB = semesterSortKey(b.semester);
+      if (keyA[0] !== keyB[0]) return keyB[0] - keyA[0];
+      if (keyA[1] !== keyB[1]) return keyB[1] - keyA[1];
+      return a.semester.localeCompare(b.semester);
+    });
+}
+
+/**
+ * Selects registered rows for a requested semester, or from the latest
+ * semester that has class counts when none is requested. IRAS returns every
+ * registered semester (often unordered, with graded rows and repeated
+ * attempts), so selecting only "in-progress" rows or overwriting by course
+ * across semesters can mix attempts or return nothing. Graded rows from the
+ * chosen semester are valid attendance history and stay eligible.
  */
 export function selectCurrentRegisteredCourses(
   bundle: IrasBridgeBundle,
+  requestedSemester?: string,
 ): IrasRegisteredCourse[] {
   const rows = bundle.registeredCourses;
   if (rows.length === 0) return [];
+
+  const requested = requestedSemester?.trim().toLowerCase() ?? "";
+  if (requested) {
+    const matches = rows.filter(
+      (row) => row.semester.trim().toLowerCase() === requested,
+    );
+    if (matches.length > 0) return dedupeSemesterRows(matches);
+  }
 
   const rowsWithCounts = rows.filter(hasUsableAttendanceCounts);
   const pool = rowsWithCounts.length > 0 ? rowsWithCounts : rows;
@@ -475,31 +550,18 @@ export function selectCurrentRegisteredCourses(
       latestKey,
     ) === 0,
   );
-
-  // One row per course inside the selected semester. Prefer a row that has
-  // actual class counts; otherwise keep the later row (latest attempt).
-  const byCourse = new Map<string, IrasRegisteredCourse>();
-  for (const row of latestRows) {
-    const key = normalizeCourseCode(row.courseId);
-    const existing = byCourse.get(key);
-    if (!existing) {
-      byCourse.set(key, row);
-      continue;
-    }
-    const rowUsable = hasUsableAttendanceCounts(row);
-    const existingUsable = hasUsableAttendanceCounts(existing);
-    if (rowUsable || !existingUsable) byCourse.set(key, row);
-  }
-  return Array.from(byCourse.values());
+  return dedupeSemesterRows(latestRows);
 }
 
 /**
- * Builds attendance candidates from the latest registered semester with class
- * counts. Title is filled from the registered row, the program course catalog,
- * or the offered snapshot when available; IRAS attendance rows do not carry
- * planned totals, so those stay explicit gaps.
+ * Builds attendance candidates for one registered semester (defaults to the
+ * latest semester with class counts). Title is filled from the registered
+ * row, the program course catalog, or the offered snapshot when available.
  */
-export function buildIrasAttendanceCandidates(bundle: IrasBridgeBundle): {
+export function buildIrasAttendanceCandidates(
+  bundle: IrasBridgeBundle,
+  requestedSemester?: string,
+): {
   candidates: IrasAttendanceCandidate[];
   skipped: number;
   missingTitles: number;
@@ -519,7 +581,7 @@ export function buildIrasAttendanceCandidates(bundle: IrasBridgeBundle): {
   }
 
   const candidates: IrasAttendanceCandidate[] = [];
-  const selected = selectCurrentRegisteredCourses(bundle);
+  const selected = selectCurrentRegisteredCourses(bundle, requestedSemester);
   const semester = selected.find((row) => row.semester)?.semester ?? "";
   let skipped = 0;
   let missingTitles = 0;
@@ -543,10 +605,22 @@ export function buildIrasAttendanceCandidates(bundle: IrasBridgeBundle): {
       semester: row.semester,
       section: row.section,
       classTime: row.classTime,
+      room: row.room ?? "",
+      grade: row.grade,
     });
   }
 
   return { candidates, skipped, missingTitles, semester };
+}
+
+function attendanceMetaFromCandidate(candidate: IrasAttendanceCandidate) {
+  return {
+    semester: candidate.semester,
+    section: candidate.section,
+    room: candidate.room,
+    classTime: candidate.classTime,
+    grade: candidate.grade,
+  };
 }
 
 export function replaceIrasAttendance(
@@ -571,6 +645,7 @@ export function replaceIrasAttendance(
       attended: candidate.attended,
       plannedTotal: Math.max(candidate.held, 1),
       source: "iras" as const,
+      ...attendanceMetaFromCandidate(candidate),
     };
   });
 }
@@ -600,6 +675,7 @@ export function mergeIrasAttendance(
         attended: candidate.attended,
         plannedTotal: Math.max(current.plannedTotal, candidate.held, 1),
         source: "iras",
+        ...attendanceMetaFromCandidate(candidate),
       };
       updated += 1;
       continue;
@@ -614,6 +690,7 @@ export function mergeIrasAttendance(
       attended: candidate.attended,
       plannedTotal: Math.max(candidate.held, 1),
       source: "iras",
+      ...attendanceMetaFromCandidate(candidate),
     });
     indexByCode.set(key, records.length - 1);
     added += 1;

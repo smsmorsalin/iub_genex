@@ -8,7 +8,7 @@ Created by S. M. S. Morsalin.
 
 Two ways to load your own data, both ending in the same sanitized snapshot:
 
-### 1. Direct sync from this PC (v0.4.2)
+### 1. Direct sync from this PC (v0.4.3)
 
 - Open the extension popup, enter your own IRAS Student ID/username and password, and click **Sync from IRAS**.
 - The extension service worker signs in to `https://iras.iub.edu.bd:8079` using the same request shape as the IRAS web client, reads your profile to get your student ID and display name, then fetches your own offered courses, registered courses, catalogue, credits by course group, prerequisites, and Foundation/Major program course catalogs over HTTPS. Official IRAS CGPA is dropped by the sanitizer; the sanitized snapshot keeps only the profile display name and student ID so IUB Genex can show whose data was fetched. Row-level IDs, email, address, photo, NID, and other fields are dropped.
