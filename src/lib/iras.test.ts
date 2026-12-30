@@ -3,13 +3,16 @@ import {
   IRAS_BUNDLE_SOURCE,
   IRAS_BUNDLE_VERSION,
   buildIrasAttendanceCandidates,
+  buildIrasGradeCandidates,
   irasBundleToSections,
   mergeIrasAttendance,
+  mergeIrasGrades,
   parseIrasBridgeBundle,
   selectCurrentRegisteredCourses,
   summarizeIrasBundle,
   type IrasBridgeBundle,
 } from "./iras";
+import type { CourseRecord } from "./grades";
 
 const validBundle = (): IrasBridgeBundle => ({
   source: IRAS_BUNDLE_SOURCE,
@@ -53,11 +56,39 @@ const validBundle = (): IrasBridgeBundle => ({
       groupName: "Core Courses",
       courseType: "Mandatory",
       advisorName: "Demo Advisor",
+      creditsAttempted: "15",
       creditsEarned: "12",
       creditsForGpa: "12",
       doneCredit: "12",
       minRequirement: "9",
       maxRequirement: "9",
+    },
+  ],
+  courseGroupCredits: [
+    {
+      courseGroupId: "02",
+      courseGroupName: "Core Courses",
+      groupCreditEarned: 12,
+      totalCreditEarned: 42,
+      waivedCredit: 6,
+    },
+  ],
+  prerequisites: [
+    {
+      courseId: "CSE 301",
+      preReqCourseId: "CSE 201",
+      courseName: "Data Structures",
+      groupId: "1",
+      grade: "B+",
+      gradePoint: 3.3,
+    },
+  ],
+  catalogCourses: [
+    {
+      courseId: "CSE 210",
+      courseName: "Electronics I",
+      credits: 3,
+      groupName: "Core Courses",
     },
   ],
 });
@@ -71,6 +102,32 @@ describe("parseIrasBridgeBundle", () => {
     expect(result.bundle.offeredSections).toHaveLength(2);
     expect(result.bundle.registeredCourses[0]?.courseId).toBe("CSE 210");
     expect(result.bundle.catalogue[0]?.advisorName).toBe("Demo Advisor");
+    expect(result.bundle.catalogue[0]?.creditsAttempted).toBe("15");
+    expect(result.bundle.courseGroupCredits[0]?.totalCreditEarned).toBe(42);
+    expect(result.bundle.prerequisites[0]?.preReqCourseId).toBe("CSE 201");
+    expect(result.bundle.catalogCourses[0]?.credits).toBe(3);
+  });
+
+  it("upgrades a version 1 export without the new lists and defaults them to empty", () => {
+    const v1 = {
+      source: IRAS_BUNDLE_SOURCE,
+      version: 1,
+      capturedAt: "2026-12-27T10:00:00.000Z",
+      offeredSections: validBundle().offeredSections,
+      registeredCourses: validBundle().registeredCourses,
+      catalogue: validBundle().catalogue.map((row) => ({
+        ...row,
+        creditsAttempted: undefined,
+      })),
+    };
+    const result = parseIrasBridgeBundle(v1);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.bundle.version).toBe(IRAS_BUNDLE_VERSION);
+    expect(result.bundle.courseGroupCredits).toEqual([]);
+    expect(result.bundle.prerequisites).toEqual([]);
+    expect(result.bundle.catalogCourses).toEqual([]);
+    expect(result.bundle.catalogue[0]?.creditsAttempted).toBe("");
   });
 
   it("rejects non-objects, wrong source, wrong version, and missing lists", () => {
@@ -84,8 +141,12 @@ describe("parseIrasBridgeBundle", () => {
       expect(sourceResult.errors.join(" ")).toContain("source");
     }
 
-    const wrongVersion = { ...validBundle(), version: 2 };
-    expect(parseIrasBridgeBundle(wrongVersion).ok).toBe(false);
+    const wrongVersion = { ...validBundle(), version: 3 };
+    const versionResult = parseIrasBridgeBundle(wrongVersion);
+    expect(versionResult.ok).toBe(false);
+    if (!versionResult.ok) {
+      expect(versionResult.errors.join(" ")).toContain("version");
+    }
 
     const missingLists = {
       source: IRAS_BUNDLE_SOURCE,
@@ -100,19 +161,43 @@ describe("parseIrasBridgeBundle", () => {
   });
 
   it("drops unknown or sensitive fields from uploaded JSON", () => {
+    const base = validBundle();
     const raw = {
-      ...validBundle(),
+      ...base,
       password: "secret",
       token: "secret",
       offeredSections: [
         {
-          ...validBundle().offeredSections[0],
+          ...base.offeredSections[0],
           studentId: "123456",
           nid: "0000000000",
           grade: "A",
           gp: 4,
           extra: "drop me",
         },
+      ],
+      registeredCourses: [
+        {
+          ...base.registeredCourses[0],
+          studentId: "123456",
+          cgpa: "3.99",
+          nid: "0000000000",
+          extra: "drop me",
+        },
+      ],
+      courseGroupCredits: [
+        {
+          ...base.courseGroupCredits[0],
+          studentId: "123456",
+          cgpa: "3.99",
+          extra: "drop me",
+        },
+      ],
+      prerequisites: [
+        { ...base.prerequisites[0], studentId: "123456", extra: "drop me" },
+      ],
+      catalogCourses: [
+        { ...base.catalogCourses[0], studentId: "123456", extra: "drop me" },
       ],
     };
     const result = parseIrasBridgeBundle(raw);
@@ -130,21 +215,60 @@ describe("parseIrasBridgeBundle", () => {
         "time",
       ].sort(),
     );
-    expect(JSON.stringify(result.bundle)).not.toContain("secret");
-    expect(JSON.stringify(result.bundle)).not.toContain("123456");
-    expect(JSON.stringify(result.bundle)).not.toContain("drop me");
+    expect(Object.keys(result.bundle.registeredCourses[0] ?? {}).sort()).toEqual(
+      [
+        "attended",
+        "classTime",
+        "courseId",
+        "grade",
+        "held",
+        "section",
+        "semester",
+      ].sort(),
+    );
+    expect(Object.keys(result.bundle.courseGroupCredits[0] ?? {}).sort()).toEqual(
+      [
+        "courseGroupId",
+        "courseGroupName",
+        "groupCreditEarned",
+        "totalCreditEarned",
+        "waivedCredit",
+      ].sort(),
+    );
+    expect(Object.keys(result.bundle.prerequisites[0] ?? {}).sort()).toEqual(
+      [
+        "courseId",
+        "courseName",
+        "grade",
+        "gradePoint",
+        "groupId",
+        "preReqCourseId",
+      ].sort(),
+    );
+    expect(Object.keys(result.bundle.catalogCourses[0] ?? {}).sort()).toEqual(
+      ["courseId", "courseName", "credits", "groupName"].sort(),
+    );
+    const text = JSON.stringify(result.bundle);
+    expect(text).not.toContain("secret");
+    expect(text).not.toContain("123456");
+    expect(text).not.toContain("3.99");
+    expect(text).not.toContain("drop me");
   });
 
   it("skips rows without required identifiers and reports warnings", () => {
+    const base = validBundle();
     const raw = {
-      ...validBundle(),
+      ...base,
       offeredSections: [
-        validBundle().offeredSections[0],
+        base.offeredSections[0],
         { courseName: "No code" },
         "not an object",
       ],
       registeredCourses: [{ grade: "A" }],
       catalogue: [{ groupName: "" }],
+      courseGroupCredits: [{ studentId: "999999" }],
+      prerequisites: [{ courseId: "CSE 301" }],
+      catalogCourses: [{ courseName: "No code" }],
       capturedAt: "not-a-date",
     };
     const result = parseIrasBridgeBundle(raw);
@@ -153,12 +277,25 @@ describe("parseIrasBridgeBundle", () => {
     expect(result.bundle.offeredSections).toHaveLength(1);
     expect(result.bundle.registeredCourses).toHaveLength(0);
     expect(result.bundle.catalogue).toHaveLength(0);
+    expect(result.bundle.courseGroupCredits).toHaveLength(0);
+    expect(result.bundle.prerequisites).toHaveLength(0);
+    expect(result.bundle.catalogCourses).toHaveLength(0);
     expect(result.warnings.join(" ")).toContain("offeredSections: skipped 2 rows");
+    expect(result.warnings.join(" ")).toContain("prerequisites: skipped 1 row");
+    expect(result.warnings.join(" ")).toContain("catalogCourses: skipped 1 row");
     expect(result.warnings.join(" ")).toContain("capturedAt");
     expect(Number.isNaN(new Date(result.bundle.capturedAt).getTime())).toBe(false);
   });
 
-  it("sanitizes numeric fields and clamps attended to held", () => {
+  it("rejects a version 2 bundle with non-array new lists", () => {
+    const raw = { ...validBundle(), prerequisites: { data: [] } };
+    const result = parseIrasBridgeBundle(raw);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors.join(" ")).toContain("prerequisites must be a list");
+  });
+
+  it("sanitizes numeric fields, clamps attended to held, and keeps optional registered fields", () => {
     const raw = {
       ...validBundle(),
       offeredSections: [
@@ -182,6 +319,36 @@ describe("parseIrasBridgeBundle", () => {
           held: 10,
           attended: 15,
           classTime: "MW: 09:40-11:10",
+          courseName: "Programming",
+          credits: "3",
+          groupName: "Foundation Courses",
+        },
+      ],
+      courseGroupCredits: [
+        {
+          courseGroupId: "01",
+          courseGroupName: "Foundation Courses",
+          groupCreditEarned: "9",
+          totalCreditEarned: "60",
+          waivedCredit: "-5",
+        },
+      ],
+      prerequisites: [
+        {
+          courseId: "cse201",
+          preReqCourseId: "cse101",
+          courseName: "Programming",
+          groupId: "1",
+          grade: "a",
+          gradePoint: 7,
+        },
+      ],
+      catalogCourses: [
+        {
+          courseId: " cse101 ",
+          courseName: "Programming",
+          credits: "-2",
+          groupName: "Foundation Courses",
         },
       ],
     };
@@ -199,6 +366,24 @@ describe("parseIrasBridgeBundle", () => {
       grade: "A-",
       held: 10,
       attended: 10,
+      courseName: "Programming",
+      credits: 3,
+      groupName: "Foundation Courses",
+    });
+    expect(result.bundle.courseGroupCredits[0]).toMatchObject({
+      groupCreditEarned: 9,
+      totalCreditEarned: 60,
+      waivedCredit: 0,
+    });
+    expect(result.bundle.prerequisites[0]).toMatchObject({
+      courseId: "CSE201",
+      preReqCourseId: "CSE101",
+      grade: "A",
+      gradePoint: 4,
+    });
+    expect(result.bundle.catalogCourses[0]).toMatchObject({
+      courseId: "CSE101",
+      credits: 0,
     });
   });
 });
@@ -228,7 +413,7 @@ describe("irasBundleToSections", () => {
 });
 
 describe("summarizeIrasBundle", () => {
-  it("counts sections, courses, open seats, unknown times, advisors and groups", () => {
+  it("counts sections, courses, open seats, unknown times, advisors, groups, and credits", () => {
     const summary = summarizeIrasBundle(validBundle());
     expect(summary).toMatchObject({
       offeredSections: 2,
@@ -236,7 +421,12 @@ describe("summarizeIrasBundle", () => {
       openSections: 1,
       unknownTimeSections: 1,
       registeredCourses: 1,
+      gradedRegisteredCourses: 1,
       catalogueRows: 1,
+      courseGroupCreditRows: 1,
+      prerequisiteRows: 1,
+      catalogCourses: 1,
+      totalCreditEarned: 42,
       advisors: ["Demo Advisor"],
       groups: ["Core Courses"],
     });
@@ -263,6 +453,7 @@ const currentBundle = (): IrasBridgeBundle => ({
       held: 14,
       attended: 7,
       classTime: "MW: 11:20-12:50",
+      courseName: "Electronics I",
     },
     {
       courseId: "MAT 201",
@@ -301,6 +492,14 @@ const currentBundle = (): IrasBridgeBundle => ({
       classTime: "ST: 11:20-12:50",
     },
   ],
+  catalogCourses: [
+    {
+      courseId: "PHY 101",
+      courseName: "Physics I",
+      credits: 3,
+      groupName: "Foundation Courses",
+    },
+  ],
 });
 
 describe("selectCurrentRegisteredCourses", () => {
@@ -321,9 +520,11 @@ describe("selectCurrentRegisteredCourses", () => {
 });
 
 describe("buildIrasAttendanceCandidates", () => {
-  it("maps in-progress rows, fills titles from offered sections, and reports gaps", () => {
-    const { candidates, skipped } = buildIrasAttendanceCandidates(currentBundle());
+  it("maps in-progress rows, fills titles from offered sections and catalog, and reports gaps", () => {
+    const { candidates, skipped, missingTitles } =
+      buildIrasAttendanceCandidates(currentBundle());
     expect(skipped).toBe(2);
+    expect(missingTitles).toBe(0);
     expect(candidates).toEqual([
       {
         courseId: "CSE 201",
@@ -336,7 +537,7 @@ describe("buildIrasAttendanceCandidates", () => {
       },
       {
         courseId: "PHY 101",
-        title: "",
+        title: "Physics I",
         held: 8,
         attended: 8,
         semester: "Spring 2027",
@@ -377,11 +578,249 @@ describe("mergeIrasAttendance", () => {
     expect(result.records[1]).toMatchObject({
       id: "iras-att-PHY-101",
       code: "PHY 101",
-      title: "Untitled course (add title yourself)",
+      title: "Physics I",
       held: 8,
       attended: 8,
       plannedTotal: 8,
       source: "iras",
     });
+  });
+});
+
+describe("buildIrasGradeCandidates", () => {
+  it("resolves title, credits, and group from registered row, catalog, or offered snapshot", () => {
+    const bundle = validBundle();
+    bundle.registeredCourses = [
+      {
+        courseId: "CSE 210",
+        section: 1,
+        semester: "Autumn 2026",
+        grade: "c+",
+        held: 14,
+        attended: 7,
+        classTime: "MW: 11:20-12:50",
+        courseName: "Electronics I (IRAS row)",
+        credits: 3,
+        groupName: "Core Courses",
+      },
+      {
+        courseId: "CSE 201",
+        section: 2,
+        semester: "Spring 2026",
+        grade: "A-",
+        held: 10,
+        attended: 9,
+        classTime: "ST: 08:00-09:30",
+      },
+      {
+        courseId: "ENG 101",
+        section: 1,
+        semester: "Spring 2027",
+        grade: "B",
+        held: 8,
+        attended: 8,
+        classTime: "MW: 08:00-09:30",
+      },
+      {
+        courseId: "MAT 101",
+        section: 1,
+        semester: "Autumn 2025",
+        grade: "",
+        held: 10,
+        attended: 10,
+        classTime: "ST: 08:00-09:30",
+      },
+      {
+        courseId: "XXX 999",
+        section: 1,
+        semester: "Spring 2025",
+        grade: "IP",
+        held: 1,
+        attended: 1,
+        classTime: "TBA",
+      },
+    ];
+    const result = buildIrasGradeCandidates(bundle);
+    expect(result.pending).toBe(1);
+    expect(result.unsupportedGrades).toBe(1);
+    expect(result.unsupportedGradeValues).toEqual(["IP"]);
+    expect(result.missingCredits).toBe(1);
+    expect(result.missingTitles).toBe(1);
+    expect(
+      result.candidates.map((candidate) => ({
+        id: candidate.courseId,
+        grade: candidate.grade,
+        credits: candidate.credits,
+        title: candidate.title,
+        group: candidate.group,
+        semester: candidate.semester,
+        missingCredits: candidate.missingCredits,
+        missingTitle: candidate.missingTitle,
+      })),
+    ).toEqual([
+      {
+        id: "CSE 201",
+        grade: "A-",
+        credits: 3,
+        title: "Data Structures",
+        group: "Other",
+        semester: "Spring 2026",
+        missingCredits: false,
+        missingTitle: false,
+      },
+      {
+        id: "CSE 210",
+        grade: "C+",
+        credits: 3,
+        title: "Electronics I (IRAS row)",
+        group: "Core Courses",
+        semester: "Autumn 2026",
+        missingCredits: false,
+        missingTitle: false,
+      },
+      {
+        id: "ENG 101",
+        grade: "B",
+        credits: 0,
+        title: "",
+        group: "Other",
+        semester: "Spring 2027",
+        missingCredits: true,
+        missingTitle: true,
+      },
+    ]);
+  });
+
+  it("ignores W and I for gap counts but keeps them as graded history rows", () => {
+    const bundle = validBundle();
+    bundle.registeredCourses = [
+      {
+        courseId: "CSE 201",
+        section: 1,
+        semester: "Spring 2026",
+        grade: "W",
+        held: 0,
+        attended: 0,
+        classTime: "",
+      },
+      {
+        courseId: "CSE 210",
+        section: 1,
+        semester: "Spring 2026",
+        grade: "I",
+        held: 0,
+        attended: 0,
+        classTime: "",
+      },
+    ];
+    const result = buildIrasGradeCandidates(bundle);
+    expect(result.candidates.map((c) => c.grade)).toEqual(["W", "I"]);
+    expect(result.unsupportedGrades).toBe(0);
+  });
+});
+
+describe("mergeIrasGrades", () => {
+  const existing: CourseRecord[] = [
+    {
+      id: "manual-1",
+      code: "CSE 210",
+      title: "My manual title",
+      credits: 3,
+      grade: "D",
+      group: "Other",
+      semester: "Autumn 2026",
+      source: "manual",
+    },
+    {
+      id: "manual-2",
+      code: "CSE 301",
+      title: "Algorithms",
+      credits: 3,
+      grade: "B",
+      group: "Core Courses",
+      semester: "Spring 2027",
+      source: "manual",
+    },
+  ];
+
+  it("updates matching rows, preserves manual title/credits, fills gaps, and appends missing courses chronologically", () => {
+    const bundle = validBundle();
+    bundle.registeredCourses = [
+      {
+        courseId: "CSE 210",
+        section: 1,
+        semester: "Autumn 2026",
+        grade: "C+",
+        held: 0,
+        attended: 0,
+        classTime: "",
+        courseName: "Electronics from IRAS",
+        credits: 4,
+        groupName: "Core Courses",
+      },
+      {
+        courseId: "ENG 101",
+        section: 1,
+        semester: "Autumn 2025",
+        grade: "A-",
+        held: 0,
+        attended: 0,
+        classTime: "",
+      },
+      {
+        courseId: "CSE 220",
+        section: 1,
+        semester: "Spring 2026",
+        grade: "B+",
+        held: 0,
+        attended: 0,
+        classTime: "",
+        courseName: "Algorithms II",
+        credits: 3,
+        groupName: "Major",
+      },
+    ];
+    const build = buildIrasGradeCandidates(bundle);
+    const result = mergeIrasGrades(existing, build.candidates);
+    expect(result.added).toBe(2);
+    expect(result.updated).toBe(1);
+    expect(result.records.map((record) => record.code)).toEqual([
+      "ENG 101",
+      "CSE 220",
+      "CSE 210",
+      "CSE 301",
+    ]);
+    expect(result.records.find((record) => record.code === "CSE 210")).toMatchObject({
+      id: "manual-1",
+      title: "My manual title",
+      credits: 3,
+      grade: "C+",
+      group: "Core Courses",
+      source: "iras",
+    });
+    expect(result.records.find((record) => record.code === "CSE 220")).toMatchObject({
+      id: "iras-grade-CSE-220-SPRING-2026",
+      title: "Algorithms II",
+      credits: 3,
+      grade: "B+",
+      group: "Major",
+      source: "iras",
+    });
+    expect(result.records.find((record) => record.code === "ENG 101")).toMatchObject({
+      title: "",
+      credits: 0,
+      grade: "A-",
+      group: "Other",
+      source: "iras",
+    });
+  });
+
+  it("is idempotent when the same candidates are merged twice", () => {
+    const build = buildIrasGradeCandidates(validBundle());
+    const once = mergeIrasGrades(existing, build.candidates);
+    const twice = mergeIrasGrades(once.records, build.candidates);
+    expect(twice.added).toBe(0);
+    expect(twice.updated).toBe(1);
+    expect(twice.records).toEqual(once.records);
   });
 });

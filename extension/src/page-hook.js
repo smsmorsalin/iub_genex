@@ -4,6 +4,9 @@
  * - all-offer-courses
  * - student-registered-courses/.../all
  * - student-catelogue-requirment
+ * - student-course-group-credit
+ * - pre-requisite-courses
+ * - catalouge-details/.../Foundation and .../Major
  *
  * It does not read passwords, cookies, tokens, or make new requests.
  */
@@ -23,6 +26,14 @@
       return "registeredCourses";
     }
     if (lower.includes("student-catelogue-requirment")) return "catalogue";
+    if (lower.includes("student-course-group-credit")) {
+      return "courseGroupCredits";
+    }
+    if (lower.includes("pre-requisite-courses")) return "prerequisites";
+    if (lower.includes("catalouge-details")) {
+      if (lower.includes("/foundation")) return "catalogFoundation";
+      if (lower.includes("/major")) return "catalogMajor";
+    }
     return null;
   }
 

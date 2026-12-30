@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   Check,
   ClipboardCheck,
+  Clock,
   Download,
   Minus,
   Plus,
@@ -14,6 +15,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { formatDateTime } from "@/lib/datetime";
 import { DEFAULT_ATTENDANCE } from "@/lib/sample-data";
 import {
   absencesUsed,
@@ -72,6 +74,10 @@ export default function AttendancePage() {
     STORAGE_KEYS.irasBundle,
     null,
   );
+  const [importedAt] = useStoredState<string | null>(
+    STORAGE_KEYS.irasImportedAt,
+    null,
+  );
   const [importNotice, setImportNotice] = useState("");
   const [code, setCode] = useState("");
   const [title, setTitle] = useState("");
@@ -94,7 +100,7 @@ export default function AttendancePage() {
     const merged = mergeIrasAttendance(records, irasImportable.candidates);
     setRecords(merged.records);
     setImportNotice(
-      `Imported from your IRAS snapshot: updated ${merged.updated} and added ${merged.added} in-progress course${merged.added === 1 ? "" : "s"}. Counts are unofficial IRAS class/attend values; planned totals default to classes held so far — set each planned total yourself.`,
+      `Imported from your IRAS snapshot: updated ${merged.updated} and added ${merged.added} in-progress course${merged.added === 1 ? "" : "s"}. Counts are unofficial IRAS class/attend values; planned totals default to classes held so far — set each planned total yourself. Confirm important decisions with your faculty or advisor.`,
     );
   }
 
@@ -202,15 +208,28 @@ export default function AttendancePage() {
             </p>
             <p className="mt-1 text-[11px] leading-5 text-muted">
               Uses registered rows with no final grade, from your own saved
-              snapshot. IRAS does not include course titles or planned class
-              totals; missing titles are marked and planned totals start at
-              classes held so far.{" "}
+              snapshot. Titles are matched from the registered row, program
+              catalog, or offered sections when available;{" "}
+              {irasImportable.missingTitles > 0
+                ? `${irasImportable.missingTitles} missing title${irasImportable.missingTitles === 1 ? " is" : "s are"} flagged. `
+                : "any missing title stays flagged. "}
+              IRAS does not include planned class totals, so they start at
+              classes held so far — set each planned total yourself.{" "}
               {irasImportable.skipped > 0 &&
                 `${irasImportable.skipped} row${irasImportable.skipped === 1 ? "" : "s"} without usable counts were skipped. `}
               <Link href="/import" className="font-semibold text-brand underline-offset-2 hover:underline">
                 Review snapshot
               </Link>
             </p>
+            {importedAt && (
+              <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                <Clock className="h-3.5 w-3.5" />
+                Last IRAS import:{" "}
+                <span className="font-semibold text-ink-2">
+                  {formatDateTime(importedAt)}
+                </span>
+              </p>
+            )}
           </div>
           <button
             type="button"

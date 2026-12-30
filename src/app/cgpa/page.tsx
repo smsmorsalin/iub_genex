@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   ArrowDownRight,
   ArrowUpRight,
   Calculator,
+  Clock,
   GraduationCap,
   Plus,
   RotateCcw,
@@ -12,6 +14,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { formatDateTime } from "@/lib/datetime";
 import {
   DEFAULT_CALC_ROWS,
   DEFAULT_COURSES,
@@ -28,6 +31,11 @@ import {
   type CourseRecord,
   type GradeValue,
 } from "@/lib/grades";
+import {
+  buildIrasGradeCandidates,
+  parseIrasBridgeBundle,
+  type IrasBridgeBundle,
+} from "@/lib/iras";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
 
 function effectiveCredits(rows: CgpaRow[], prevCredits: number) {
@@ -50,6 +58,14 @@ export default function CgpaPage() {
     STORAGE_KEYS.grades,
     DEFAULT_COURSES,
   );
+  const [storedBundle, , bundleReady] = useStoredState<IrasBridgeBundle | null>(
+    STORAGE_KEYS.irasBundle,
+    null,
+  );
+  const [importedAt] = useStoredState<string | null>(
+    STORAGE_KEYS.irasImportedAt,
+    null,
+  );
 
   const [prevCgpa, setPrevCgpa] = useState("");
   const [prevCredits, setPrevCredits] = useState("");
@@ -69,6 +85,35 @@ export default function CgpaPage() {
 
   const myCgpa = computeCgpaFromRecords(courses);
   const myCredits = computeGpaCredits(courses);
+
+  const irasSnapshot = useMemo(() => {
+    if (!bundleReady || !storedBundle) return null;
+    const parsed = parseIrasBridgeBundle(storedBundle);
+    if (!parsed.ok) return null;
+    const built = buildIrasGradeCandidates(parsed.bundle);
+    const previewRecords: CourseRecord[] = built.candidates.map(
+      (candidate, index) => ({
+        id: `iras-cgpa-preview-${index}`,
+        code: candidate.courseId,
+        title: candidate.title,
+        credits: candidate.credits,
+        grade: candidate.grade,
+        group: candidate.group,
+        semester: candidate.semester,
+        source: "iras",
+      }),
+    );
+    return {
+      graded: built.candidates.length,
+      missingCredits: built.missingCredits,
+      missingTitles: built.missingTitles,
+      pending: built.pending,
+      cgpa: computeCgpaFromRecords(previewRecords),
+      credits: computeGpaCredits(previewRecords),
+      capturedAt: parsed.bundle.capturedAt,
+      importedAt,
+    };
+  }, [bundleReady, importedAt, storedBundle]);
 
   function updateRow(id: string, patch: Partial<CgpaRow>) {
     setRows((current) =>
@@ -395,6 +440,73 @@ export default function CgpaPage() {
                 {myCredits} graded credits
               </span>
             </div>
+            <p className="mt-3 text-[11px] leading-5 text-muted">
+              Computed from your saved grade records, including IRAS snapshot
+              rows merged at import. W, I, and zero-credit gaps are not counted.
+            </p>
+          </section>
+
+          <section className="card animate-in p-5">
+            <p className="eyebrow">IRAS snapshot</p>
+            <h2 className="mt-0.5 text-sm font-semibold text-ink">
+              Computed locally from fetched grades
+            </h2>
+            {irasSnapshot ? (
+              <>
+                <div className="mt-3 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-2xl font-semibold tracking-tight text-ink">
+                      {irasSnapshot.graded > 0 && irasSnapshot.credits > 0
+                        ? irasSnapshot.cgpa.toFixed(2)
+                        : "—"}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      {irasSnapshot.graded} graded row
+                      {irasSnapshot.graded === 1 ? "" : "s"} ·{" "}
+                      {irasSnapshot.credits} graded credits
+                    </p>
+                  </div>
+                  <Link
+                    href="/grades"
+                    className="btn btn-secondary px-3 py-2 text-xs"
+                  >
+                    Open grades <ArrowUpRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+                <p className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                  <Clock className="h-3.5 w-3.5" />
+                  Last IRAS import:{" "}
+                  <span className="font-semibold text-ink-2">
+                    {formatDateTime(
+                      irasSnapshot.importedAt ?? irasSnapshot.capturedAt,
+                    )}
+                  </span>
+                </p>
+                {(irasSnapshot.missingCredits > 0 ||
+                  irasSnapshot.missingTitles > 0 ||
+                  irasSnapshot.pending > 0) && (
+                  <p className="mt-2 text-[11px] leading-5 text-ink-2">
+                    {irasSnapshot.missingCredits > 0 &&
+                      `${irasSnapshot.missingCredits} row${irasSnapshot.missingCredits === 1 ? "" : "s"} need credits. `}
+                    {irasSnapshot.missingTitles > 0 &&
+                      `${irasSnapshot.missingTitles} row${irasSnapshot.missingTitles === 1 ? "" : "s"} need a title. `}
+                    {irasSnapshot.pending > 0 &&
+                      `${irasSnapshot.pending} course${irasSnapshot.pending === 1 ? "" : "s"} still in progress. `}
+                    Complete gaps on My Grades; nothing is guessed here.
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="mt-2 text-[11px] leading-5 text-muted">
+                No IRAS snapshot saved yet. Import one to fill your transcript
+                from fetched grades and credits; CGPA is always computed by
+                this app, never copied from IRAS.
+              </p>
+            )}
+            <p className="mt-3 text-[11px] leading-5 text-muted">
+              Official IRAS CGPA is never stored. Unofficial planning estimate —
+              confirm with IUB.
+            </p>
           </section>
 
           <section className="card animate-in p-5">

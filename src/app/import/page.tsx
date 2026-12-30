@@ -31,11 +31,15 @@ import {
   IRAS_BRIDGE_EDGE_STORE_URL,
 } from "@/lib/site";
 import {
+  buildIrasGradeCandidates,
+  mergeIrasGrades,
   parseIrasBridgeBundle,
   summarizeIrasBundle,
   type IrasBridgeBundle,
 } from "@/lib/iras";
-import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
+import type { CourseRecord } from "@/lib/grades";
+import { DEFAULT_COURSES } from "@/lib/sample-data";
+import { STORAGE_KEYS, readStorage, useStoredState } from "@/lib/storage";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
@@ -143,6 +147,24 @@ function IrasImportContent() {
           STORAGE_KEYS.irasImportedAt,
           JSON.stringify(importedTime),
         );
+        // Graded IRAS rows are merged deterministically into the saved
+        // transcript so Grades, CGPA, Advice, and Home reflect the snapshot
+        // without a second manual step. Empty gaps are kept and flagged.
+        const gradeBuild = buildIrasGradeCandidates(bundle);
+        if (gradeBuild.candidates.length > 0) {
+          const storedGrades = readStorage<CourseRecord[]>(
+            STORAGE_KEYS.grades,
+            DEFAULT_COURSES,
+          );
+          const existing = Array.isArray(storedGrades)
+            ? storedGrades
+            : DEFAULT_COURSES;
+          const merged = mergeIrasGrades(existing, gradeBuild.candidates);
+          window.localStorage.setItem(
+            STORAGE_KEYS.grades,
+            JSON.stringify(merged.records),
+          );
+        }
       } catch {
         showImportFailure(
           "Your browser could not save this IRAS data. Check that site storage is enabled, then try again.",
@@ -183,7 +205,10 @@ function IrasImportContent() {
       if (
         summaryResult.offeredSections +
           summaryResult.registeredCourses +
-          summaryResult.catalogueRows ===
+          summaryResult.catalogueRows +
+          summaryResult.courseGroupCreditRows +
+          summaryResult.prerequisiteRows +
+          summaryResult.catalogCourses ===
         0
       ) {
         const message =
@@ -207,7 +232,7 @@ function IrasImportContent() {
       setNotice(
         `${automatic ? "Imported" : "Updated"} automatically from IUB Genex Bridge (captured ${formatDateTime(
           result.bundle.capturedAt,
-        )}). The Routine builder now uses these offered sections.`,
+        )}). Routine, Grades, CGPA, Attendance, and Advisor now use this snapshot.`,
       );
       router.push("/");
     }
@@ -373,7 +398,7 @@ function IrasImportContent() {
     setWarnings([]);
     setFileName("");
     setNotice(
-      "Saved to this browser. The Routine builder now uses these offered sections.",
+      "Saved to this browser. Graded IRAS rows were merged into your transcript; Routine, Attendance, and Advisor can use the snapshot too.",
     );
     router.push("/");
   }
@@ -389,7 +414,7 @@ function IrasImportContent() {
   function removeImport() {
     if (
       !window.confirm(
-        "Remove the saved IRAS import from this browser? The Routine builder returns to the fictional demo catalog.",
+        "Remove the saved IRAS import from this browser? The Routine builder returns to the fictional demo catalog. Rows already merged into My Grades stay saved there.",
       )
     ) {
       return;
@@ -401,7 +426,7 @@ function IrasImportContent() {
     setErrors([]);
     setFailureMessage("");
     setFileName("");
-    setNotice("Import removed. The Routine builder is back to the fictional demo catalog.");
+    setNotice("Import removed. The Routine builder is back to the fictional demo catalog; saved grade records were kept.");
   }
 
   return (
@@ -679,12 +704,36 @@ function IrasImportContent() {
                 <StatTile
                   label="Registered courses"
                   value={summary.registeredCourses}
-                  hint="Attendance + preview"
+                  hint={`${summary.gradedRegisteredCourses} graded · attendance`}
                 />
                 <StatTile
                   label="Catalogue rows"
                   value={summary.catalogueRows}
-                  hint="Advisor + groups"
+                  hint="Advisor + requirements"
+                />
+                <StatTile
+                  label="Credits by group"
+                  value={summary.courseGroupCreditRows}
+                  hint={
+                    summary.totalCreditEarned !== null
+                      ? `${summary.totalCreditEarned} total earned cr (from IRAS)`
+                      : "Earned credit totals"
+                  }
+                />
+                <StatTile
+                  label="Prerequisites"
+                  value={summary.prerequisiteRows}
+                  hint="Required course links"
+                />
+                <StatTile
+                  label="Catalog courses"
+                  value={summary.catalogCourses}
+                  hint="Titles, credits, groups"
+                />
+                <StatTile
+                  label="Graded snapshot rows"
+                  value={summary.gradedRegisteredCourses}
+                  hint="Merged into My Grades"
                 />
               </div>
 
@@ -756,15 +805,22 @@ function IrasImportContent() {
                             {course.grade ? `Grade ${course.grade}` : "In progress"}
                           </span>
                         </div>
+                        {course.courseName && (
+                          <p className="mt-1 truncate text-xs font-medium text-ink">
+                            {course.courseName}
+                          </p>
+                        )}
                         <p className="mt-1 text-xs font-medium text-ink">
                           {course.semester || "Semester unknown"}
                           {course.section !== null ? ` · Sec ${course.section}` : ""}
+                          {course.credits ? ` · ${course.credits} cr` : ""}
                         </p>
                         <p className="mt-0.5 text-[11px] text-muted">
                           {course.held !== null && course.attended !== null
                             ? `${course.attended} / ${course.held} classes`
                             : "No attendance counts"}
                           {course.classTime ? ` · ${course.classTime}` : ""}
+                          {course.groupName ? ` · ${course.groupName}` : ""}
                         </p>
                       </li>
                     ))}
@@ -801,7 +857,8 @@ function IrasImportContent() {
                           Advisor: {row.advisorName || "Not listed"}
                         </p>
                         <p className="mt-0.5 text-[11px] text-muted">
-                          Earned {row.creditsEarned || "—"} · Done{" "}
+                          Attempted {row.creditsAttempted || "—"} · Earned{" "}
+                          {row.creditsEarned || "—"} · Done{" "}
                           {row.doneCredit || "—"} · Range{" "}
                           {row.minRequirement || "—"}–{row.maxRequirement || "—"}
                         </p>
@@ -812,6 +869,121 @@ function IrasImportContent() {
                     <p className="mt-2 text-[11px] text-muted">
                       Showing 6 of {shown.catalogue.length} catalogue rows. All
                       are included when you save.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {shown.courseGroupCredits.length > 0 && (
+                <div className="mt-5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
+                    Credits by course group
+                  </h3>
+                  <ul className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                    {shown.courseGroupCredits.slice(0, 6).map((row, index) => (
+                      <li
+                        key={`${row.courseGroupId}-${row.courseGroupName}-${index}`}
+                        className="card-soft px-3.5 py-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-xs font-semibold text-ink">
+                            {row.courseGroupName || "Unnamed group"}
+                          </span>
+                          <span className="shrink-0 text-[10px] text-muted">
+                            Group {row.courseGroupId || "—"}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] text-muted">
+                          Group earned {row.groupCreditEarned ?? "—"} · Waived{" "}
+                          {row.waivedCredit ?? "—"} · Total earned{" "}
+                          {row.totalCreditEarned ?? "—"}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                  {shown.courseGroupCredits.length > 6 && (
+                    <p className="mt-2 text-[11px] text-muted">
+                      Showing 6 of {shown.courseGroupCredits.length} credit-group
+                      rows. All are included when you save.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {shown.prerequisites.length > 0 && (
+                <div className="mt-5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
+                    Prerequisites preview
+                  </h3>
+                  <ul className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                    {shown.prerequisites.slice(0, 6).map((row, index) => (
+                      <li
+                        key={`${row.courseId}-${row.preReqCourseId}-${index}`}
+                        className="card-soft px-3.5 py-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] font-bold text-brand">
+                            {row.courseId}
+                          </span>
+                          <span className="text-[10px] text-muted">
+                            needs {row.preReqCourseId}
+                          </span>
+                        </div>
+                        <p className="mt-1 truncate text-xs font-medium text-ink">
+                          {row.courseName || "Prerequisite course name not listed"}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-muted">
+                          Grade {row.grade || "—"}
+                          {row.gradePoint !== null
+                            ? ` · ${row.gradePoint.toFixed(1)} pt`
+                            : ""}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                  {shown.prerequisites.length > 6 && (
+                    <p className="mt-2 text-[11px] text-muted">
+                      Showing 6 of {shown.prerequisites.length} prerequisite
+                      rows. All are included when you save.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {shown.catalogCourses.length > 0 && (
+                <div className="mt-5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
+                    Program course catalog preview
+                  </h3>
+                  <ul className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                    {shown.catalogCourses.slice(0, 6).map((course, index) => (
+                      <li
+                        key={`${course.courseId}-${index}`}
+                        className="card-soft px-3.5 py-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] font-bold text-brand">
+                            {course.courseId}
+                          </span>
+                          <span className="text-[10px] text-muted">
+                            {course.credits > 0
+                              ? `${course.credits} cr`
+                              : "Credits not listed"}
+                          </span>
+                        </div>
+                        <p className="mt-1 truncate text-xs font-medium text-ink">
+                          {course.courseName || "Untitled catalog course"}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-muted">
+                          {course.groupName || "Group not listed"}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                  {shown.catalogCourses.length > 6 && (
+                    <p className="mt-2 text-[11px] text-muted">
+                      Showing 6 of {shown.catalogCourses.length} catalog courses.
+                      All are included when you save.
                     </p>
                   )}
                 </div>
@@ -890,10 +1062,13 @@ function IrasImportContent() {
               {!pending && (
                 <p className="mt-3 text-[11px] leading-5 text-muted">
                   Offered sections feed the Routine builder; in-progress
-                  registered courses can be imported into Attendance; catalogue
-                  rows appear on the Advisor page. Grades/CGPA still rely on
-                  your manual records because the snapshot has no per-course
-                  title, credit, or requirement-group mapping.
+                  registered courses can be imported into Attendance; graded
+                  rows are merged into My Grades and drive the local CGPA
+                  calculation. Titles, credits, and groups come from the
+                  registered row, program course catalog, or offered snapshot —
+                  anything missing stays flagged for you to complete. Catalogue
+                  rows, credit-by-group totals, and prerequisites appear on the
+                  Advisor page.
                 </p>
               )}
             </section>

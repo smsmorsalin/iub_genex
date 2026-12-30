@@ -13,18 +13,20 @@
           <p class="eyebrow">Unofficial · own account</p>
           <h1>IUB Genex Bridge</h1>
         </div>
-        <span class="badge">Bridge 0.3.1</span>
+        <span class="badge">Bridge 0.4.0</span>
       </header>
 
       <section class="sync" aria-labelledby="sync-title">
         <h2 id="sync-title">Direct sync from this PC</h2>
         <p class="hint">
           Signs in to IRAS from this extension, fetches your own offered
-          courses, registered courses, and catalogue, and keeps only the
-          sanitized snapshot. Your Student ID and password are sent only to
-          iras.iub.edu.bd, stay in memory for this request, and are never
-          stored or logged. Use at your own risk; IUB Genex is not affiliated
-          with IUB.
+          courses, registered courses, grades, attendance counts, catalogue,
+          earned credits, prerequisites, and program course catalogs, and keeps
+          only the sanitized snapshot. Your Student ID and password are sent
+          only to iras.iub.edu.bd, stay in memory for this request, and are
+          never stored or logged. Official CGPA and student IDs are dropped;
+          CGPA is calculated locally from grades and credits. Use at your own
+          risk; IUB Genex is not affiliated with IUB.
         </p>
 
         <form id="sync-form" autocomplete="off">
@@ -90,6 +92,24 @@
           <strong id="catalogue-count">0</strong>
         </div>
         <p id="catalogue-time" class="time">Not captured yet</p>
+
+        <div class="row">
+          <span>Credits by course group</span>
+          <strong id="credits-count">0</strong>
+        </div>
+        <p id="credits-time" class="time">Not captured yet</p>
+
+        <div class="row">
+          <span>Prerequisites</span>
+          <strong id="prerequisites-count">0</strong>
+        </div>
+        <p id="prerequisites-time" class="time">Not captured yet</p>
+
+        <div class="row">
+          <span>Course catalog (Foundation + Major)</span>
+          <strong id="catalog-count">0</strong>
+        </div>
+        <p id="catalog-time" class="time">Not captured yet</p>
       </section>
 
       <p class="hint">

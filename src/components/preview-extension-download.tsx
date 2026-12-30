@@ -1,9 +1,9 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import { Download, ExternalLink } from "lucide-react";
 
-const PREVIEW_EXTENSION_URL = "/downloads/iub-genex-bridge-0.3.1.zip";
+const PREVIEW_EXTENSION_URL = "/downloads/iub-genex-bridge-0.4.0.zip";
 
 export function PreviewExtensionDownload({
   settingsUrl,

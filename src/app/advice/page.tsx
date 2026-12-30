@@ -5,12 +5,14 @@ import {
   ArrowUpRight,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   Info,
   Sparkles,
   TriangleAlert,
 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { GradeBadge } from "@/components/grade-badge";
+import { formatDateTime } from "@/lib/datetime";
 import { DEFAULT_ATTENDANCE, DEFAULT_COURSES } from "@/lib/sample-data";
 import { buildAdvice, formatGain } from "@/lib/advice";
 import type { CourseRecord } from "@/lib/grades";
@@ -35,6 +37,10 @@ export default function AdvicePage() {
     STORAGE_KEYS.attendance,
     DEFAULT_ATTENDANCE,
   );
+  const [importedAt] = useStoredState<string | null>(
+    STORAGE_KEYS.irasImportedAt,
+    null,
+  );
 
   const courses = Array.isArray(storedCourses) ? storedCourses : DEFAULT_COURSES;
   const attendance = Array.isArray(storedAttendance)
@@ -58,11 +64,24 @@ export default function AdvicePage() {
 
       <div className="card-soft mb-5 flex items-start gap-3 p-4">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
-        <p className="text-[11px] leading-5 text-muted">
-          These are planning notes, not official IUB advice. Policies change —
-          verify against current official IUB sources before making academic
-          decisions. No AI model is involved in these calculations.
-        </p>
+        <div>
+          <p className="text-[11px] leading-5 text-muted">
+            These are planning notes, not official IUB advice. Policies change
+            — verify against current official IUB sources before making
+            academic decisions. No AI model is involved in these calculations.
+            Suggestions use your saved grade records (including graded rows
+            merged from your IRAS snapshot) and self-recorded attendance.
+          </p>
+          {importedAt && (
+            <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+              <Clock className="h-3.5 w-3.5" />
+              Last IRAS import:{" "}
+              <span className="font-semibold text-ink-2">
+                {formatDateTime(importedAt)}
+              </span>
+            </p>
+          )}
+        </div>
       </div>
 
       {total === 0 ? (

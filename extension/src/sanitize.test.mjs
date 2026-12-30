@@ -4,8 +4,11 @@ import {
   BRIDGE_VERSION,
   buildBridgeBundle,
   formatSemester,
+  sanitizeCatalogCourses,
   sanitizeCatalogue,
+  sanitizeCourseGroupCredits,
   sanitizeOfferedCourses,
+  sanitizePrerequisites,
   sanitizeRegisteredCourses,
 } from "./sanitize.mjs";
 
@@ -145,6 +148,50 @@ describe("sanitizeRegisteredCourses", () => {
     expect(JSON.stringify(result)).not.toContain("secret");
   });
 
+  it("keeps optional title, credit, and group fields only when IRAS sends them", () => {
+    const result = sanitizeRegisteredCourses({
+      data: [
+        {
+          courseId: "cse201",
+          section: 2,
+          regYear: "2026",
+          regSemester: "2",
+          grade: "a-",
+          classCount: 20,
+          attend: 18,
+          courseName: "Data Structures",
+          creditHour: "3.0",
+          courseGroupName: "Core Courses",
+          studentId: "999999",
+          cgpa: "3.99",
+        },
+        {
+          courseId: "mat101",
+          section: 1,
+          regYear: "2025",
+          regSemester: "1",
+          grade: "B+",
+          classCount: 0,
+          attend: 0,
+        },
+      ],
+    });
+    expect(result.records[0]).toMatchObject({
+      courseId: "CSE201",
+      semester: "Spring 2026",
+      grade: "A-",
+      courseName: "Data Structures",
+      credits: 3,
+      groupName: "Core Courses",
+    });
+    expect(result.records[1]).not.toHaveProperty("courseName");
+    expect(result.records[1]).not.toHaveProperty("credits");
+    expect(result.records[1]).not.toHaveProperty("groupName");
+    const text = JSON.stringify(result);
+    expect(text).not.toContain("999999");
+    expect(text).not.toContain("3.99");
+  });
+
   it("marks an unexpected registered-courses shape as unrecognized", () => {
     expect(sanitizeRegisteredCourses({ data: {} })).toEqual({
       records: [],
@@ -171,6 +218,7 @@ describe("sanitizeCatalogue", () => {
           cgpa: "3.75",
           courseGroupName: "Core Courses",
           courseTypeName: "Mandatory",
+          creditAttemted: "15",
           creditEarned: "12",
           creditForGPA: "12",
           doneCredit: "12",
@@ -187,6 +235,7 @@ describe("sanitizeCatalogue", () => {
         groupName: "Core Courses",
         courseType: "Mandatory",
         advisorName: "Demo Advisor",
+        creditsAttempted: "15",
         creditsEarned: "12",
         creditsForGpa: "12",
         doneCredit: "12",
@@ -215,12 +264,124 @@ describe("sanitizeCatalogue", () => {
   });
 });
 
+describe("sanitizeCourseGroupCredits", () => {
+  it("keeps earned-credit totals and drops student ID and official CGPA", () => {
+    const result = sanitizeCourseGroupCredits({
+      data: [
+        {
+          studentId: "999999",
+          cgpa: "3.75",
+          totalCreditEarned: "42",
+          waivedCredit: "6",
+          courseGroupId: "02",
+          courseGroupName: "Core Courses",
+          groupCreditEarned: "21",
+        },
+        { studentId: "999999", cgpa: "3.75" },
+      ],
+      total: 1,
+    });
+    expect(result.skipped).toBe(1);
+    expect(result.rows).toEqual([
+      {
+        courseGroupId: "02",
+        courseGroupName: "Core Courses",
+        groupCreditEarned: 21,
+        totalCreditEarned: 42,
+        waivedCredit: 6,
+      },
+    ]);
+    const text = JSON.stringify(result);
+    expect(text).not.toContain("999999");
+    expect(text).not.toContain("3.75");
+    expect(sanitizeCourseGroupCredits({ message: "EPF" })).toEqual({
+      rows: [],
+      skipped: 0,
+      recognized: false,
+    });
+  });
+});
+
+describe("sanitizePrerequisites", () => {
+  it("keeps prerequisite links and drops extra fields", () => {
+    const result = sanitizePrerequisites({
+      data: [
+        {
+          courseId: "cse301",
+          preReqCourseId: "cse201",
+          courseName: "Data Structures",
+          groupId: "1",
+          grade: "b+",
+          gradePoint: "3.3",
+          studentId: "999999",
+          extra: "drop me",
+        },
+        { courseId: "CSE301" },
+      ],
+    });
+    expect(result.skipped).toBe(1);
+    expect(result.rows).toEqual([
+      {
+        courseId: "CSE301",
+        preReqCourseId: "CSE201",
+        courseName: "Data Structures",
+        groupId: "1",
+        grade: "B+",
+        gradePoint: 3.3,
+      },
+    ]);
+    expect(JSON.stringify(result)).not.toContain("999999");
+    expect(JSON.stringify(result)).not.toContain("drop me");
+    expect(sanitizePrerequisites({ data: {} })).toEqual({
+      rows: [],
+      skipped: 0,
+      recognized: false,
+    });
+  });
+});
+
+describe("sanitizeCatalogCourses", () => {
+  it("reads the createHour spelling and keeps course title, credit, and group", () => {
+    const result = sanitizeCatalogCourses({
+      data: [
+        {
+          courseId: "cse201",
+          courseName: "Data Structures",
+          createHour: 3.0,
+          courseGroupName: "Core Courses",
+          studentId: "999999",
+          grade: "A",
+        },
+        { courseName: "No code" },
+      ],
+    });
+    expect(result.skipped).toBe(1);
+    expect(result.rows).toEqual([
+      {
+        courseId: "CSE201",
+        courseName: "Data Structures",
+        credits: 3,
+        groupName: "Core Courses",
+      },
+    ]);
+    expect(JSON.stringify(result)).not.toContain("999999");
+    expect(sanitizeCatalogCourses({ data: [] })).toEqual({
+      rows: [],
+      skipped: 0,
+      recognized: true,
+    });
+  });
+});
+
 describe("buildBridgeBundle", () => {
   it("builds the versioned bundle the app expects", () => {
     const bundle = buildBridgeBundle({
       offeredSections: [{ courseId: "CSE201" }],
       registeredCourses: [],
       catalogue: [],
+      courseGroupCredits: [{ courseGroupName: "Core Courses" }],
+      prerequisites: [{ courseId: "CSE301" }],
+      catalogCourses: [{ courseId: "CSE201" }],
       capturedAt: "2026-12-27T10:00:00.000Z",
     });
     expect(bundle).toEqual({
@@ -230,6 +391,9 @@ describe("buildBridgeBundle", () => {
       offeredSections: [{ courseId: "CSE201" }],
       registeredCourses: [],
       catalogue: [],
+      courseGroupCredits: [{ courseGroupName: "Core Courses" }],
+      prerequisites: [{ courseId: "CSE301" }],
+      catalogCourses: [{ courseId: "CSE201" }],
     });
   });
 });

@@ -25,10 +25,13 @@ export default function PrivacyPage() {
           <h2 className="text-sm font-semibold text-ink">Imported data</h2>
           <p className="mt-1 text-sm leading-6 text-muted">
             The extension keeps a limited snapshot of your offered courses,
-            registered courses, attendance counts, and catalogue rows in
+            registered courses, attendance counts, catalogue rows, earned
+            credits by course group, prerequisites, and program catalog rows in
             browser session storage. When transferred to IUB Genex, the
-            snapshot is saved in this browser&apos;s local storage. It is not
-            uploaded to an IUB Genex server.
+            snapshot is saved in this browser&apos;s local storage, and graded
+            rows are merged into your saved grade records there. Official CGPA
+            and student IDs are never kept. The snapshot is not uploaded to an
+            IUB Genex server.
           </p>
         </div>
 

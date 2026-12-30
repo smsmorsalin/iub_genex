@@ -52,6 +52,10 @@ describe("local direct-sync helpers", () => {
       offeredCourses: `${IRAS_API_BASE}/api/v1/registration/2211234/all-offer-courses`,
       registeredCourses: `${IRAS_API_BASE}/api/v1/registration/student-registered-courses/2211234/all`,
       catalogue: `${IRAS_API_BASE}/api/v1/registration/student-catelogue-requirment/2211234`,
+      courseGroupCredits: `${IRAS_API_BASE}/api/v1/administration/student-course-group-credit/2211234`,
+      prerequisites: `${IRAS_API_BASE}/api/v1/registration/2211234/pre-requisite-courses`,
+      catalogFoundation: `${IRAS_API_BASE}/api/v1/common/catalouge-details/2211234/Foundation`,
+      catalogMajor: `${IRAS_API_BASE}/api/v1/common/catalouge-details/2211234/Major`,
     });
     expect(() => buildIrasEndpoints("../2211234")).toThrow();
   });

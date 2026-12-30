@@ -23,7 +23,11 @@
     const total =
       (state?.offeredSections?.length ?? 0) +
       (state?.registeredCourses?.length ?? 0) +
-      (state?.catalogue?.length ?? 0);
+      (state?.catalogue?.length ?? 0) +
+      (state?.courseGroupCredits?.length ?? 0) +
+      (state?.prerequisites?.length ?? 0) +
+      (state?.catalogFoundation?.length ?? 0) +
+      (state?.catalogMajor?.length ?? 0);
     if (bundleResponse?.ok && bundleResponse.bundle && total > 0) {
       return bundleResponse.bundle;
     }

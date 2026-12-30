@@ -4,6 +4,12 @@ const registeredCount = document.getElementById("registered-count");
 const registeredTime = document.getElementById("registered-time");
 const catalogueCount = document.getElementById("catalogue-count");
 const catalogueTime = document.getElementById("catalogue-time");
+const creditsCount = document.getElementById("credits-count");
+const creditsTime = document.getElementById("credits-time");
+const prerequisitesCount = document.getElementById("prerequisites-count");
+const prerequisitesTime = document.getElementById("prerequisites-time");
+const catalogCount = document.getElementById("catalog-count");
+const catalogTime = document.getElementById("catalog-time");
 const exportButton = document.getElementById("export");
 const clearButton = document.getElementById("clear");
 const status = document.getElementById("status");
@@ -52,16 +58,40 @@ async function refresh() {
     const offered = state.offeredSections?.length ?? 0;
     const registered = state.registeredCourses?.length ?? 0;
     const catalogue = state.catalogue?.length ?? 0;
+    const credits = state.courseGroupCredits?.length ?? 0;
+    const prerequisites = state.prerequisites?.length ?? 0;
+    const catalog =
+      (state.catalogFoundation?.length ?? 0) +
+      (state.catalogMajor?.length ?? 0);
 
     offeredCount.textContent = String(offered);
     registeredCount.textContent = String(registered);
     catalogueCount.textContent = String(catalogue);
+    creditsCount.textContent = String(credits);
+    prerequisitesCount.textContent = String(prerequisites);
+    catalogCount.textContent = String(catalog);
 
     offeredTime.textContent = formatTime(state.updatedAt?.offeredCourses);
     registeredTime.textContent = formatTime(state.updatedAt?.registeredCourses);
     catalogueTime.textContent = formatTime(state.updatedAt?.catalogue);
+    creditsTime.textContent = formatTime(state.updatedAt?.courseGroupCredits);
+    prerequisitesTime.textContent = formatTime(state.updatedAt?.prerequisites);
+    const catalogTimes = [
+      state.updatedAt?.catalogFoundation,
+      state.updatedAt?.catalogMajor,
+    ]
+      .filter(Boolean)
+      .sort();
+    catalogTime.textContent = formatTime(catalogTimes[catalogTimes.length - 1]);
 
-    exportButton.disabled = offered + registered + catalogue === 0;
+    exportButton.disabled =
+      offered +
+        registered +
+        catalogue +
+        credits +
+        prerequisites +
+        catalog ===
+      0;
   } catch {
     setStatus("Open this popup from the installed extension.");
   }
@@ -123,6 +153,9 @@ syncForm.addEventListener("submit", async (event) => {
       `${counts.offeredCourses ?? 0} offered sections`,
       `${counts.registeredCourses ?? 0} registered courses`,
       `${counts.catalogue ?? 0} catalogue rows`,
+      `${counts.courseGroupCredits ?? 0} credit-group rows`,
+      `${counts.prerequisites ?? 0} prerequisites`,
+      `${(counts.catalogFoundation ?? 0) + (counts.catalogMajor ?? 0)} catalog courses`,
     ].join(" · ");
 
     if (errors.length > 0) {

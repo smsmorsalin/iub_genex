@@ -4,7 +4,7 @@
 
 IUB Genex is an unofficial, local-first student-support app for IUB. It helps students plan routines, understand their academic progress, track self-recorded attendance, and make sense of retakes and CGPA what-ifs. It is an independent student project and is not affiliated with or endorsed by Independent University, Bangladesh (IUB).
 
-> **Prototype status:** this repository contains a working local-first Next.js prototype alongside the product and technical notes. Development and tests use fictional demo data; production starts with empty records. User-entered and imported records stay in local browser storage. There is no backend, account system, or approved university integration yet. The optional IRAS Bridge extension (v0.3.1) is unofficial and supports Chromium desktop browsers; its direct-sync mode handles credentials and tokens in extension memory only and sends them only to `iras.iub.edu.bd`, never to any IUB Genex server. On iPhone/iPad, the current extension-free option is uploading a bridge JSON file transferred from a supported desktop browser. Written IUB IT permission was requested but not received; the project owner has accepted the risk of local use, and users remain responsible for following IUB IT rules. Nothing here implies IUB approval, official data access, or verified current academic policy. Confirm policies with current official IUB sources before relying on it.
+> **Prototype status:** this repository contains a working local-first Next.js prototype alongside the product and technical notes. Development and tests use fictional demo data; production starts with empty records. User-entered and imported records stay in local browser storage. There is no backend, account system, or approved university integration yet. The optional IRAS Bridge extension (v0.4.0) is unofficial and supports Chromium desktop browsers; its direct-sync mode handles credentials and tokens in extension memory only and sends them only to `iras.iub.edu.bd`, never to any IUB Genex server. On iPhone/iPad, the current extension-free option is uploading a bridge JSON file transferred from a supported desktop browser. Written IUB IT permission was requested but not received; the project owner has accepted the risk of local use, and users remain responsible for following IUB IT rules. Nothing here implies IUB approval, official data access, or verified current academic policy. Confirm policies with current official IUB sources before relying on it.
 
 ## Quick start
 
@@ -25,16 +25,17 @@ npm run start    # serve the production build
 |---|---|
 | `/` | Dashboard: CGPA ring, stat cards, "next best steps" preview, transcript snapshot, quick actions |
 | `/cgpa` | CGPA calculator with previous record, dynamic course rows, retake mode, live result, grade scale |
-| `/grades` | Transcript grouped by degree requirement, add/delete attempts, retakes, W/I handling; production starts empty |
+| `/grades` | Transcript grouped by degree requirement, add/edit/delete attempts, retakes, W/I handling; graded rows from the saved IRAS snapshot merge deterministically (missing credits/titles stay flagged); production starts empty |
 | `/routine` | Course picker, earliest-start and days-off filters, clash-free routine options, weekly grid, TBA warnings, backup sections |
 | `/attendance` | Present/absent counters, 60% planning threshold, absences left, classes needed to recover, printable report; optional merge of in-progress class counts from the saved IRAS snapshot (planned total stays a user-edited estimate) |
-| `/import` | Receive the latest IUB Genex Bridge snapshot automatically from the extension (or upload JSON as fallback), validate + preview offered sections / registered courses / catalogue, save it locally; offered sections feed the Routine builder |
+| `/import` | Receive the latest IUB Genex Bridge snapshot automatically from the extension (or upload JSON as fallback), validate + preview offered sections / registered courses / catalogue / credits by group / prerequisites / program catalog, save it locally, and merge graded rows into My Grades; offered sections feed the Routine builder |
 | `/advice` | Mandatory retakes, ranked improvement-retake gains, attendance alerts — each with its reason |
 | `/feedback` | Feedback form (name, role, page, category, 1–5 star rating, message) with validation and a local list of submitted notes |
 | `/portal` | Local-only feedback inbox and workspace stats; production hides demo restore, and clear removes data only from the current browser |
 | `/settings` | Light/dark/system theme, JSON export, clear local data, privacy rules |
-| `/advisor` | Advisor names and degree-requirement rows from the saved IRAS catalogue snapshot; official contact directory remains planned |
-| `/faculty`, `/ideas` | Clearly marked "planned feature" placeholders |
+| `/advisor` | Advisor names, degree-requirement rows, credits by course group, prerequisites, and the program course catalog from the saved IRAS snapshot; official contact directory remains planned |
+| `/faculty` | Faculty names from your own IRAS offered-course snapshot; moderated reviews remain planned |
+| `/ideas` | Clearly marked "planned feature" placeholder with moderation and bad-word cleanup plan |
 | any unknown path | Custom 404 |
 
 Shared UI and behaviour:
@@ -47,17 +48,17 @@ Shared UI and behaviour:
 
 The `/portal` owner portal is a local prototype: there is no owner login yet, so it is **not private** on a shared device. Owner authentication, cross-device feedback sync, moderation, rate limits, and the rest of the system-hardening work are tracked in [iub_genex-future.md](./iub_genex-future.md#feedback-owner-portal-and-system-hardening-not-built-yet).
 
-Not built yet: live testing of the IRAS Bridge direct sync on a real account, wiring registered courses into Grades (blocked on honest handling of missing per-course credits/title/group), official IUB approval, Supabase/auth, any server API, official IUB data, the advisor contact directory, faculty/ideas features, the bad-word cleanup moderation bot, rate limiting, and AI. Those are intentionally deferred (see [Product direction](#product-direction) and [Suggested delivery phases](#suggested-delivery-phases)).
+Not built yet: live testing of the IRAS Bridge direct sync on a real account, official IUB approval, Supabase/auth, any server API, official IUB data, the advisor contact directory, faculty review/ideas posting features, the bad-word cleanup moderation bot, rate limiting, and AI. Those are intentionally deferred (see [Product direction](#product-direction) and [Suggested delivery phases](#suggested-delivery-phases)).
 
 ## IRAS Bridge (extension approach)
 
-Live IRAS data — offered courses, enrolled/past courses, attendance counts, and degree catalogue/advisor rows — comes from an optional **student-installed browser extension**. The IUB Genex web app and any future server never receive or proxy IRAS credentials, and a normal website popup cannot read an IRAS window because it is a different origin.
+Live IRAS data — offered courses, enrolled/past courses, attendance counts, catalogue/advisor rows, earned credits by group, prerequisites, and the program course catalog — comes from an optional **student-installed browser extension**. The IUB Genex web app and any future server never receive or proxy IRAS credentials, and a normal website popup cannot read an IRAS window because it is a different origin.
 
-- **Direct sync (v0.3.1):** in the extension popup on your own PC, enter your own IRAS Student ID/username and password and click **Sync from IRAS**. The extension signs in to `https://iras.iub.edu.bd:8079` using the same request shape as the IRAS web client, reads your profile to get your own student ID, and fetches your offered courses, registered courses, and catalogue over HTTPS. Credentials stay in extension memory only for that request and are never written to storage, logs, or any IUB Genex server. The access token is also memory-only and dropped when sync ends. Keep the popup open; offered courses can take 1–2 minutes.
-- **Passive capture (still supported):** log in to IRAS normally, open the pages you need, and the extension reads only the own-account responses IRAS already loaded for `/all-offer-courses`, `/student-registered-courses/.../all`, and `/student-catelogue-requirment/...`.
+- **Direct sync (v0.4.0):** in the extension popup on your own PC, enter your own IRAS Student ID/username and password and click **Sync from IRAS**. The extension signs in to `https://iras.iub.edu.bd:8079` using the same request shape as the IRAS web client, reads your profile to get your own student ID, and fetches your offered courses, registered courses, catalogue, credits by course group, prerequisites, and program course catalogs over HTTPS. Credentials stay in extension memory only for that request and are never written to storage, logs, or any IUB Genex server. The access token is also memory-only and dropped when sync ends. Official CGPA and student IDs are dropped by the sanitizer. Keep the popup open; offered courses can take 1–2 minutes.
+- **Passive capture (still supported):** log in to IRAS normally, open the pages you need, and the extension reads only the own-account responses IRAS already loaded for `/all-offer-courses`, `/student-registered-courses/.../all`, `/student-catelogue-requirment/...`, `/student-course-group-credit/...`, `/pre-requisite-courses`, and `/catalouge-details/.../Foundation` or `/Major`.
 - Both paths run through the same strict whitelist sanitizer in the extension service worker and keep only sanitized arrays in `chrome.storage.session` until handed over or exported.
 - Open **IUB Genex → IRAS import** in the same browser and the newest snapshot transfers automatically (same-origin local message, no server); an already-open import page also updates itself live when a sync finishes, so no reload is needed. The popup's **Export bridge JSON** remains the manual fallback. (Store distribution is still planned; loading the unpacked folder is only the current developer preview.)
-- `/import` re-validates the bundle in the browser and saves it to `localStorage`. Offered sections power `/routine`; `/attendance` can merge in-progress class counts from the saved snapshot (titles filled from offered sections when available, planned total edited by the user); `/advisor` shows advisor names and requirement rows from the saved catalogue. Grades/CGPA stay manual because the snapshot lacks per-course title/credit/group mapping.
+- `/import` re-validates the bundle in the browser and saves it to `localStorage`. Offered sections power `/routine`; graded registered rows merge deterministically into `/grades` (title, credits, and group resolved from the registered row, program catalog, then offered snapshot; missing details stay flagged for editing) and drive the local CGPA calculation on `/cgpa` and `/` (official IRAS CGPA is never stored); `/attendance` can merge in-progress class counts from the saved snapshot (titles resolved from the registered row, catalog, or offered sections; planned total edited by the user); `/advisor` shows advisor names, requirement rows, credits by group, prerequisites, and catalog courses; `/faculty` lists faculty names from offered sections. Each page shows the last IRAS import date and time.
 - **Faculty evaluation and registration status are deferred for now.**
 - **Unofficial and unapproved by IUB; use at your own risk.** A written permission request was sent to IUB CITS but no approval was received; the project owner has accepted the risk, and users remain responsible for following IUB IT rules. See [IRAS_BRIDGE.md](./IRAS_BRIDGE.md) for the architecture, data contract, security rules, updated permission-request draft, and build order, and [extension/README.md](./extension/README.md) for unpacked install steps.
 
@@ -152,26 +153,26 @@ src/
     routine.ts            time parsing, clash detection, generation, backups (+ routine.test.ts)
     advice.ts             deterministic advice rules
     feedback.ts           feedback validation, filtering, stats, status updates (+ feedback.test.ts)
-    iras.ts               bridge bundle validation, summary, offered→routine sections (+ iras.test.ts)
+    iras.ts               bridge bundle validation (v1 + v2), summary, grade/attendance candidate mapping and merging, offered→routine sections (+ iras.test.ts)
     routine-data.ts       fictional demo catalog
     sample-data.ts        fictional demo grades and attendance
     storage.ts            localStorage helpers and useStoredState hook
     site.ts               app name and owner portfolio URL
     cn.ts                 className helper
-extension/                MV3 IRAS Bridge v0.3.1 (see IRAS_BRIDGE.md)
+extension/                MV3 IRAS Bridge v0.4.0 (see IRAS_BRIDGE.md)
   manifest.json
   src/                    page-hook, content relay, background, sync helpers, sanitizer, popup, tests
 ```
 
 ## Testing and verification
 
-- `npm test` runs **58 Vitest tests** across 7 files:
+- `npm test` runs **76 Vitest tests** across 8 files (plus extension tests via `npx vitest run extension/src`):
   - CGPA: the guide's three worked examples (`A+B = 3.50`; retake `C→A` with 3.00/30 cr = 3.20; new `A` = 3.09), W/I ignoring, empty input, demo transcript totals, latest-attempt selection, advice.
   - Attendance: 40% absence allowance, percentages, can-still-miss, recovery count, status thresholds.
   - Routine: time parsing, overlap/back-to-back/different-day clashes, unknown-time handling, sold-out sections, earliest-start and days-off filters, backup alternatives.
   - Feedback: submission validation and limits, filtering/sorting/search, rating and status stats, status updates, deletion.
-  - IRAS import (app): bridge bundle validation, whitelist stripping of unknown fields, warnings for skipped rows, numeric clamping, offered→routine mapping, summary counts, in-progress course selection, attendance-candidate mapping/merge, and catalogue summary.
-  - IRAS Bridge (extension): sanitizer whitelists for offered courses, registered courses, and catalogue; envelope/typo handling; sensitive-field dropping; bundle builder; direct-sync helpers for IRAS password encryption, token/student-ID extraction, and fixed endpoint building.
+  - IRAS import (app): v1/v2 bundle validation and normalization, whitelist stripping of unknown/sensitive fields (student ID, official CGPA), warnings for skipped rows, numeric clamping, offered→routine mapping, summary counts, in-progress course selection, attendance-candidate mapping/merge, grade-candidate resolution/gap flags, deterministic grade merge ordering, and credit-group/prerequisite/catalog parsing.
+  - IRAS Bridge (extension): sanitizer whitelists for offered courses, registered courses, catalogue, credits by group, prerequisites, and program catalog; sensitive-field dropping; bundle builder; direct-sync helpers for IRAS password encryption, token/student-ID extraction, and fixed endpoint building.
 - `npm run lint` and `npm run build` are expected to pass with no errors or warnings.
 - Manual browser checks cover the core routes in light and dark themes at mobile and desktop widths, including drawer navigation, theme persistence, CGPA retake math, routine option switching, attendance counters, grade add/reset, feedback submission and portal management, and the 404 page.
 - The `/import` page, automatic extension handoff, Routine imported-catalog integration, extension capture logic, and direct-sync helper code are verified by tests, lint, and build; live IRAS login/capture and live browser handoff have **not** been run with real credentials in this repository.

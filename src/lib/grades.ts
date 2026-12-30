@@ -37,6 +37,7 @@ export type CourseRecord = {
   grade: GradeValue;
   group: CourseGroup;
   semester: string;
+  source?: "manual" | "iras";
 };
 
 export function isLetterGrade(value: string): value is LetterGrade {

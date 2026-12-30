@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -39,7 +40,11 @@ import {
 } from "@/lib/attendance";
 import { buildAdvice, formatGain } from "@/lib/advice";
 import { formatDateTime } from "@/lib/datetime";
-import type { IrasBridgeBundle } from "@/lib/iras";
+import {
+  parseIrasBridgeBundle,
+  summarizeIrasBundle,
+  type IrasBridgeBundle,
+} from "@/lib/iras";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
 
 type Step = {
@@ -129,6 +134,11 @@ export default function HomePage() {
     STORAGE_KEYS.irasBundle,
     null,
   );
+  const irasSummary = useMemo(() => {
+    if (!storedBundle) return null;
+    const parsed = parseIrasBridgeBundle(storedBundle);
+    return parsed.ok ? summarizeIrasBundle(parsed.bundle) : null;
+  }, [storedBundle]);
   const lastImportAt = importedAt ?? storedBundle?.capturedAt ?? null;
 
   const courses = Array.isArray(storedCourses) ? storedCourses : DEFAULT_COURSES;
@@ -488,9 +498,70 @@ export default function HomePage() {
               <p className="text-[11px] leading-4 text-muted">
                 {hasGrades || hasAttendance
                   ? "Your records are saved locally in this browser."
-                  : "No academic records are saved yet. Add them on the Grades or Attendance page."}
+                  : "No academic records are saved yet. Add them on the Grades or Attendance page, or import from IRAS."}
               </p>
             </div>
+          </section>
+
+          <section className="card animate-in p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="eyebrow">IRAS import</p>
+                <h2 className="mt-1 text-lg font-semibold tracking-tight text-ink">
+                  Latest snapshot
+                </h2>
+              </div>
+              <Link
+                href="/import"
+                className="btn btn-secondary px-3 py-2 text-xs"
+              >
+                {irasSummary ? "Manage" : "Connect"}
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+            {irasSummary ? (
+              <>
+                <dl className="mt-4 space-y-2.5 text-sm">
+                  {[
+                    ["Offered sections", String(irasSummary.offeredSections)],
+                    ["Registered courses", String(irasSummary.registeredCourses)],
+                    [
+                      "Graded rows",
+                      String(irasSummary.gradedRegisteredCourses),
+                    ],
+                    [
+                      "IRAS total earned credits",
+                      irasSummary.totalCreditEarned !== null
+                        ? String(irasSummary.totalCreditEarned)
+                        : "—",
+                    ],
+                    ["Prerequisites", String(irasSummary.prerequisiteRows)],
+                    ["Catalog courses", String(irasSummary.catalogCourses)],
+                  ].map(([label, value]) => (
+                    <div
+                      key={label}
+                      className="flex items-center justify-between border-b border-line pb-2.5 last:border-0 last:pb-0"
+                    >
+                      <dt className="text-muted">{label}</dt>
+                      <dd className="font-semibold text-ink">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="mt-3 text-[11px] leading-5 text-muted">
+                  Sanitized snapshot saved on this device. Graded rows feed My
+                  Grades and the local CGPA calculation; attendance counts are
+                  imported on the Attendance page; requirements and credits are
+                  on the Advisor page.
+                </p>
+              </>
+            ) : (
+              <p className="mt-3 text-[11px] leading-5 text-muted">
+                No IRAS snapshot saved yet. Connect the Bridge extension on
+                this PC to bring in offered courses, grades, attendance counts,
+                catalogue requirements, earned credits, prerequisites, and the
+                program course catalog.
+              </p>
+            )}
           </section>
         </div>
       </div>

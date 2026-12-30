@@ -20,7 +20,8 @@ export default function IdeasPage() {
         bullets={[
           "Post an idea, one vote per student, and comments.",
           "Sort by votes or newest; statuses: open, possible, planned, done, not possible.",
-          "Moderation queue and clear community rules.",
+          "Bad words are blocked in user-written titles, descriptions, and comments; a moderation bot flags and cleans up posts before review (planned, not active yet).",
+          "Moderation queue and clear community rules before any public text is shown.",
           "With IUB cooperation later, top-voted ideas can be shared with the university.",
         ]}
       />

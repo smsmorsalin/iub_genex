@@ -1,7 +1,10 @@
 import {
   buildBridgeBundle,
+  sanitizeCatalogCourses,
   sanitizeCatalogue,
+  sanitizeCourseGroupCredits,
   sanitizeOfferedCourses,
+  sanitizePrerequisites,
   sanitizeRegisteredCourses,
 } from "./sanitize.mjs";
 import {
@@ -93,6 +96,10 @@ function emptyState() {
     offeredSections: [],
     registeredCourses: [],
     catalogue: [],
+    courseGroupCredits: [],
+    prerequisites: [],
+    catalogFoundation: [],
+    catalogMajor: [],
     updatedAt: {},
     skipped: {},
   };
@@ -108,6 +115,28 @@ async function getState() {
     updatedAt: state.updatedAt && typeof state.updatedAt === "object" ? state.updatedAt : {},
     skipped: state.skipped && typeof state.skipped === "object" ? state.skipped : {},
   };
+}
+
+// Foundation and Major catalogs can contain the same course. Keep one row per
+// course code, preferring a row that actually carries a name/credit/group.
+function mergeCatalogCourses(foundation = [], major = []) {
+  const byCourse = new Map();
+  for (const row of [...foundation, ...major]) {
+    if (!row || typeof row.courseId !== "string" || !row.courseId) continue;
+    const key = row.courseId.toUpperCase();
+    const existing = byCourse.get(key);
+    if (!existing) {
+      byCourse.set(key, row);
+      continue;
+    }
+    byCourse.set(key, {
+      courseId: existing.courseId || row.courseId,
+      courseName: existing.courseName || row.courseName,
+      credits: existing.credits > 0 ? existing.credits : row.credits,
+      groupName: existing.groupName || row.groupName,
+    });
+  }
+  return Array.from(byCourse.values());
 }
 
 function notifyProgress(stage) {
@@ -127,6 +156,14 @@ async function applyCapture(message) {
     result = sanitizeRegisteredCourses(message.payload);
   } else if (message.kind === "catalogue") {
     result = sanitizeCatalogue(message.payload);
+  } else if (message.kind === "courseGroupCredits") {
+    result = sanitizeCourseGroupCredits(message.payload);
+  } else if (message.kind === "prerequisites") {
+    result = sanitizePrerequisites(message.payload);
+  } else if (message.kind === "catalogFoundation") {
+    result = sanitizeCatalogCourses(message.payload);
+  } else if (message.kind === "catalogMajor") {
+    result = sanitizeCatalogCourses(message.payload);
   } else {
     return { ok: false, error: "Unknown capture type." };
   }
@@ -149,8 +186,20 @@ async function applyCapture(message) {
   } else if (message.kind === "registeredCourses") {
     state.registeredCourses = result.records;
     count = result.records.length;
-  } else {
+  } else if (message.kind === "catalogue") {
     state.catalogue = result.rows;
+    count = result.rows.length;
+  } else if (message.kind === "courseGroupCredits") {
+    state.courseGroupCredits = result.rows;
+    count = result.rows.length;
+  } else if (message.kind === "prerequisites") {
+    state.prerequisites = result.rows;
+    count = result.rows.length;
+  } else if (message.kind === "catalogFoundation") {
+    state.catalogFoundation = result.rows;
+    count = result.rows.length;
+  } else {
+    state.catalogMajor = result.rows;
     count = result.rows.length;
   }
 
@@ -338,6 +387,50 @@ async function handleDirectSync(message) {
           return result.rows.length;
         },
       },
+      {
+        kind: "courseGroupCredits",
+        label: "Credits by course group",
+        url: endpoints.courseGroupCredits,
+        timeoutMs: 60000,
+        sanitize: sanitizeCourseGroupCredits,
+        apply(state, result) {
+          state.courseGroupCredits = result.rows;
+          return result.rows.length;
+        },
+      },
+      {
+        kind: "prerequisites",
+        label: "Prerequisites",
+        url: endpoints.prerequisites,
+        timeoutMs: 60000,
+        sanitize: sanitizePrerequisites,
+        apply(state, result) {
+          state.prerequisites = result.rows;
+          return result.rows.length;
+        },
+      },
+      {
+        kind: "catalogFoundation",
+        label: "Foundation course catalog",
+        url: endpoints.catalogFoundation,
+        timeoutMs: 60000,
+        sanitize: sanitizeCatalogCourses,
+        apply(state, result) {
+          state.catalogFoundation = result.rows;
+          return result.rows.length;
+        },
+      },
+      {
+        kind: "catalogMajor",
+        label: "Major course catalog",
+        url: endpoints.catalogMajor,
+        timeoutMs: 60000,
+        sanitize: sanitizeCatalogCourses,
+        apply(state, result) {
+          state.catalogMajor = result.rows;
+          return result.rows.length;
+        },
+      },
     ];
 
     const settled = await Promise.allSettled(
@@ -351,7 +444,15 @@ async function handleDirectSync(message) {
       }),
     );
 
-    const counts = { offeredCourses: 0, registeredCourses: 0, catalogue: 0 };
+    const counts = {
+      offeredCourses: 0,
+      registeredCourses: 0,
+      catalogue: 0,
+      courseGroupCredits: 0,
+      prerequisites: 0,
+      catalogFoundation: 0,
+      catalogMajor: 0,
+    };
     const errors = [];
     let updatedCount = 0;
 
@@ -456,6 +557,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             offeredSections: state.offeredSections,
             registeredCourses: state.registeredCourses,
             catalogue: state.catalogue,
+            courseGroupCredits: state.courseGroupCredits,
+            prerequisites: state.prerequisites,
+            catalogCourses: mergeCatalogCourses(
+              state.catalogFoundation,
+              state.catalogMajor,
+            ),
             capturedAt:
               captureTimes[captureTimes.length - 1] ?? new Date().toISOString(),
           }),

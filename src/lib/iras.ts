@@ -1,8 +1,15 @@
 import type { AttendanceRecord } from "./attendance";
+import {
+  GRADE_VALUES,
+  type CourseGroup,
+  type CourseRecord,
+  type GradeValue,
+} from "./grades";
 import { parseTime, type Section } from "./routine";
 
 export const IRAS_BUNDLE_SOURCE = "iub-genex-bridge";
-export const IRAS_BUNDLE_VERSION = 1;
+export const IRAS_BUNDLE_VERSION = 2;
+export const IRAS_BUNDLE_SUPPORTED_VERSIONS = [1, 2] as const;
 export const IRAS_BUNDLE_MAX_ROWS = 5000;
 
 export type IrasOfferedSection = {
@@ -24,17 +31,45 @@ export type IrasRegisteredCourse = {
   held: number | null;
   attended: number | null;
   classTime: string;
+  courseName?: string;
+  credits?: number;
+  groupName?: string;
 };
 
 export type IrasCatalogueRow = {
   groupName: string;
   courseType: string;
   advisorName: string;
+  creditsAttempted: string;
   creditsEarned: string;
   creditsForGpa: string;
   doneCredit: string;
   minRequirement: string;
   maxRequirement: string;
+};
+
+export type IrasCourseGroupCredit = {
+  courseGroupId: string;
+  courseGroupName: string;
+  groupCreditEarned: number | null;
+  totalCreditEarned: number | null;
+  waivedCredit: number | null;
+};
+
+export type IrasPrerequisite = {
+  courseId: string;
+  preReqCourseId: string;
+  courseName: string;
+  groupId: string;
+  grade: string;
+  gradePoint: number | null;
+};
+
+export type IrasCatalogCourse = {
+  courseId: string;
+  courseName: string;
+  credits: number;
+  groupName: string;
 };
 
 export type IrasBridgeBundle = {
@@ -44,6 +79,9 @@ export type IrasBridgeBundle = {
   offeredSections: IrasOfferedSection[];
   registeredCourses: IrasRegisteredCourse[];
   catalogue: IrasCatalogueRow[];
+  courseGroupCredits: IrasCourseGroupCredit[];
+  prerequisites: IrasPrerequisite[];
+  catalogCourses: IrasCatalogCourse[];
 };
 
 export type IrasBundleParseResult =
@@ -80,6 +118,22 @@ function cleanNullableInt(value: unknown): number | null {
   return Math.max(0, Math.trunc(parsed));
 }
 
+function cleanNullableNumber(
+  value: unknown,
+  min: number,
+  max: number,
+): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed =
+    typeof value === "number"
+      ? value
+      : typeof value === "string"
+        ? Number(value)
+        : Number.NaN;
+  if (!Number.isFinite(parsed)) return null;
+  return Math.min(max, Math.max(min, parsed));
+}
+
 function cleanOfferedRow(row: unknown): IrasOfferedSection | null {
   if (!isRecord(row)) return null;
   const courseId = cleanText(row.courseId, 32).toUpperCase();
@@ -102,7 +156,7 @@ function cleanRegisteredRow(row: unknown): IrasRegisteredCourse | null {
   if (!courseId) return null;
   const held = cleanNullableInt(row.held);
   const attended = cleanNullableInt(row.attended);
-  return {
+  const cleaned: IrasRegisteredCourse = {
     courseId,
     section: cleanNullableInt(row.section),
     semester: cleanText(row.semester, 40),
@@ -112,6 +166,15 @@ function cleanRegisteredRow(row: unknown): IrasRegisteredCourse | null {
       attended !== null && held !== null ? Math.min(attended, held) : attended,
     classTime: cleanText(row.classTime, 60),
   };
+  const courseName = cleanText(row.courseName, 120);
+  if (courseName) cleaned.courseName = courseName;
+  const credits = cleanNumber(row.credits, Number.NaN);
+  if (Number.isFinite(credits) && credits > 0) {
+    cleaned.credits = Math.min(60, credits);
+  }
+  const groupName = cleanText(row.groupName, 80);
+  if (groupName) cleaned.groupName = groupName;
+  return cleaned;
 }
 
 function cleanCatalogueRow(row: unknown): IrasCatalogueRow | null {
@@ -120,6 +183,7 @@ function cleanCatalogueRow(row: unknown): IrasCatalogueRow | null {
     groupName: cleanText(row.groupName, 80),
     courseType: cleanText(row.courseType, 60),
     advisorName: cleanText(row.advisorName, 80),
+    creditsAttempted: cleanText(row.creditsAttempted, 12),
     creditsEarned: cleanText(row.creditsEarned, 12),
     creditsForGpa: cleanText(row.creditsForGpa, 12),
     doneCredit: cleanText(row.doneCredit, 12),
@@ -128,6 +192,49 @@ function cleanCatalogueRow(row: unknown): IrasCatalogueRow | null {
   };
   const hasContent = Object.values(cleaned).some((value) => value !== "");
   return hasContent ? cleaned : null;
+}
+
+function cleanCourseGroupCreditRow(
+  row: unknown,
+): IrasCourseGroupCredit | null {
+  if (!isRecord(row)) return null;
+  const courseGroupId = cleanText(row.courseGroupId, 32);
+  const courseGroupName = cleanText(row.courseGroupName, 80);
+  if (!courseGroupId && !courseGroupName) return null;
+  return {
+    courseGroupId,
+    courseGroupName,
+    groupCreditEarned: cleanNullableNumber(row.groupCreditEarned, 0, 500),
+    totalCreditEarned: cleanNullableNumber(row.totalCreditEarned, 0, 500),
+    waivedCredit: cleanNullableNumber(row.waivedCredit, 0, 500),
+  };
+}
+
+function cleanPrerequisiteRow(row: unknown): IrasPrerequisite | null {
+  if (!isRecord(row)) return null;
+  const courseId = cleanText(row.courseId, 32).toUpperCase();
+  const preReqCourseId = cleanText(row.preReqCourseId, 32).toUpperCase();
+  if (!courseId || !preReqCourseId) return null;
+  return {
+    courseId,
+    preReqCourseId,
+    courseName: cleanText(row.courseName, 120),
+    groupId: cleanText(row.groupId, 32),
+    grade: cleanText(row.grade, 4).toUpperCase(),
+    gradePoint: cleanNullableNumber(row.gradePoint, 0, 4),
+  };
+}
+
+function cleanCatalogCourseRow(row: unknown): IrasCatalogCourse | null {
+  if (!isRecord(row)) return null;
+  const courseId = cleanText(row.courseId, 32).toUpperCase();
+  if (!courseId) return null;
+  return {
+    courseId,
+    courseName: cleanText(row.courseName, 120),
+    credits: Math.min(60, Math.max(0, cleanNumber(row.credits))),
+    groupName: cleanText(row.groupName, 80),
+  };
 }
 
 export function parseIrasBridgeBundle(input: unknown): IrasBundleParseResult {
@@ -139,9 +246,13 @@ export function parseIrasBridgeBundle(input: unknown): IrasBundleParseResult {
   if (input.source !== IRAS_BUNDLE_SOURCE) {
     errors.push("This is not an IUB Genex Bridge export (wrong or missing source).");
   }
-  if (input.version !== IRAS_BUNDLE_VERSION) {
+  const version = input.version;
+  if (
+    version !== 1 &&
+    version !== 2
+  ) {
     errors.push(
-      `Unsupported bridge export version. Expected version ${IRAS_BUNDLE_VERSION}; update the extension or app and try again.`,
+      `Unsupported bridge export version. Expected version ${IRAS_BUNDLE_VERSION} (or an older supported version); update the extension or app and try again.`,
     );
   }
 
@@ -163,6 +274,24 @@ export function parseIrasBridgeBundle(input: unknown): IrasBundleParseResult {
   }
 
   const warnings: string[] = [];
+
+  function readOptionalRows(key: string): unknown[] | null {
+    const value = (input as Record<string, unknown>)[key];
+    if (value === undefined) {
+      if (version === 2) warnings.push(`${key} was missing; treated as empty.`);
+      return [];
+    }
+    if (!Array.isArray(value)) {
+      errors.push(`${key} must be a list.`);
+      return null;
+    }
+    return value;
+  }
+
+  const courseGroupCreditRows = readOptionalRows("courseGroupCredits");
+  const prerequisiteRows = readOptionalRows("prerequisites");
+  const catalogCourseRows = readOptionalRows("catalogCourses");
+  if (errors.length > 0) return { ok: false, errors };
 
   const rawCapturedAt = cleanText(input.capturedAt, 40);
   const capturedAt =
@@ -194,7 +323,7 @@ export function parseIrasBridgeBundle(input: unknown): IrasBundleParseResult {
       else skipped += 1;
     }
     if (skipped > 0) {
-      warnings.push(`${label}: skipped ${skipped} row${skipped === 1 ? "" : "s"} without a course code.`);
+      warnings.push(`${label}: skipped ${skipped} row${skipped === 1 ? "" : "s"} without required fields.`);
     }
     return result;
   }
@@ -214,6 +343,21 @@ export function parseIrasBridgeBundle(input: unknown): IrasBundleParseResult {
     "catalogue",
     cleanCatalogueRow,
   );
+  const courseGroupCredits = collect(
+    takeRows(courseGroupCreditRows ?? [], "courseGroupCredits"),
+    "courseGroupCredits",
+    cleanCourseGroupCreditRow,
+  );
+  const prerequisites = collect(
+    takeRows(prerequisiteRows ?? [], "prerequisites"),
+    "prerequisites",
+    cleanPrerequisiteRow,
+  );
+  const catalogCourses = collect(
+    takeRows(catalogCourseRows ?? [], "catalogCourses"),
+    "catalogCourses",
+    cleanCatalogCourseRow,
+  );
 
   return {
     ok: true,
@@ -224,6 +368,9 @@ export function parseIrasBridgeBundle(input: unknown): IrasBundleParseResult {
       offeredSections,
       registeredCourses,
       catalogue,
+      courseGroupCredits,
+      prerequisites,
+      catalogCourses,
     },
     warnings,
   };
@@ -276,31 +423,46 @@ export function selectCurrentRegisteredCourses(
 
 /**
  * Builds attendance candidates from in-progress registered rows. Title is
- * filled from the offered snapshot when available; IRAS attendance rows do not
- * carry course titles or planned totals, so those stay explicit gaps.
+ * filled from the registered row, the program course catalog, or the offered
+ * snapshot when available; IRAS attendance rows do not carry planned totals,
+ * so those stay explicit gaps.
  */
 export function buildIrasAttendanceCandidates(bundle: IrasBridgeBundle): {
   candidates: IrasAttendanceCandidate[];
   skipped: number;
+  missingTitles: number;
 } {
-  const titles = new Map<string, string>();
+  const offeredTitles = new Map<string, string>();
   for (const section of bundle.offeredSections) {
-    if (section.courseName && !titles.has(section.courseId)) {
-      titles.set(section.courseId, section.courseName);
+    if (section.courseName && !offeredTitles.has(section.courseId)) {
+      offeredTitles.set(section.courseId, section.courseName);
+    }
+  }
+  const catalogTitles = new Map<string, string>();
+  for (const course of bundle.catalogCourses) {
+    if (course.courseName && !catalogTitles.has(course.courseId)) {
+      catalogTitles.set(course.courseId, course.courseName);
     }
   }
 
   const candidates: IrasAttendanceCandidate[] = [];
   let skipped = 0;
+  let missingTitles = 0;
 
   for (const row of selectCurrentRegisteredCourses(bundle)) {
     if (row.held === null || row.attended === null || row.held <= 0) {
       skipped += 1;
       continue;
     }
+    const title =
+      row.courseName ||
+      catalogTitles.get(row.courseId) ||
+      offeredTitles.get(row.courseId) ||
+      "";
+    if (!title) missingTitles += 1;
     candidates.push({
       courseId: row.courseId,
-      title: titles.get(row.courseId) ?? "",
+      title,
       held: row.held,
       attended: Math.min(row.attended, row.held),
       semester: row.semester,
@@ -309,7 +471,7 @@ export function buildIrasAttendanceCandidates(bundle: IrasBridgeBundle): {
     });
   }
 
-  return { candidates, skipped };
+  return { candidates, skipped, missingTitles };
 }
 
 export function mergeIrasAttendance(
@@ -359,13 +521,245 @@ export function mergeIrasAttendance(
   return { records, added, updated };
 }
 
+const GRADE_VALUE_SET = new Set<string>(GRADE_VALUES);
+
+export function mapToCourseGroup(rawName: string): CourseGroup {
+  const lower = rawName.trim().toLowerCase();
+  if (!lower) return "Other";
+  if (lower.includes("foundation")) return "Foundation Courses";
+  if (lower.includes("core")) return "Core Courses";
+  if (lower.includes("major")) return "Major";
+  if (lower.includes("minor")) return "Minor";
+  if (lower.includes("elective")) return "Elective";
+  return "Other";
+}
+
+function semesterSortKey(semester: string): [number, number] {
+  const text = semester.toLowerCase();
+  const yearMatch = text.match(/(?:19|20)\d{2}/);
+  const year = yearMatch ? Number(yearMatch[0]) : 0;
+  let season = 0;
+  if (text.includes("spring")) season = 1;
+  else if (text.includes("summer")) season = 2;
+  else if (text.includes("autumn") || text.includes("fall")) season = 3;
+  return [year, season];
+}
+
+export type IrasGradeCandidate = {
+  courseId: string;
+  title: string;
+  credits: number;
+  grade: GradeValue;
+  group: CourseGroup;
+  semester: string;
+  missingCredits: boolean;
+  missingTitle: boolean;
+};
+
+export type IrasGradeBuildResult = {
+  candidates: IrasGradeCandidate[];
+  pending: number;
+  unsupportedGrades: number;
+  unsupportedGradeValues: string[];
+  missingCredits: number;
+  missingTitles: number;
+};
+
+/**
+ * Maps graded registered rows into local transcript rows. Credits and titles
+ * come from the row itself, the program course catalog, or the offered
+ * snapshot. When none of those carry a value, the row is kept with an explicit
+ * gap (credits 0 / empty title) instead of guessing. Official IRAS CGPA is
+ * never used; CGPA is computed locally from these rows.
+ */
+export function buildIrasGradeCandidates(
+  bundle: IrasBridgeBundle,
+): IrasGradeBuildResult {
+  const offeredByCourse = new Map<string, IrasOfferedSection>();
+  for (const section of bundle.offeredSections) {
+    if (!offeredByCourse.has(section.courseId)) {
+      offeredByCourse.set(section.courseId, section);
+    }
+  }
+  const catalogByCourse = new Map<string, IrasCatalogCourse>();
+  for (const course of bundle.catalogCourses) {
+    if (!catalogByCourse.has(course.courseId)) {
+      catalogByCourse.set(course.courseId, course);
+    }
+  }
+
+  const entries: Array<{ candidate: IrasGradeCandidate; index: number }> = [];
+  const unsupportedValues = new Set<string>();
+  let pending = 0;
+  let unsupportedGrades = 0;
+  let missingCredits = 0;
+  let missingTitles = 0;
+  let index = 0;
+
+  for (const row of bundle.registeredCourses) {
+    index += 1;
+    const grade = row.grade.trim().toUpperCase();
+    if (!grade) {
+      pending += 1;
+      continue;
+    }
+    if (!GRADE_VALUE_SET.has(grade)) {
+      unsupportedGrades += 1;
+      unsupportedValues.add(grade.slice(0, 4));
+      continue;
+    }
+
+    const catalog = catalogByCourse.get(row.courseId);
+    const offered = offeredByCourse.get(row.courseId);
+    const credits =
+      row.credits && row.credits > 0
+        ? row.credits
+        : catalog && catalog.credits > 0
+          ? catalog.credits
+          : offered && offered.credits > 0
+            ? offered.credits
+            : 0;
+    const title =
+      row.courseName || catalog?.courseName || offered?.courseName || "";
+    const rawGroup = row.groupName || catalog?.groupName || "";
+    const group = mapToCourseGroup(rawGroup);
+    const isMissingCredits = credits <= 0;
+    const isMissingTitle = title.trim() === "";
+    if (isMissingCredits) missingCredits += 1;
+    if (isMissingTitle) missingTitles += 1;
+
+    entries.push({
+      index,
+      candidate: {
+        courseId: row.courseId,
+        title,
+        credits,
+        grade: grade as GradeValue,
+        group,
+        semester: row.semester || "Unknown semester",
+        missingCredits: isMissingCredits,
+        missingTitle: isMissingTitle,
+      },
+    });
+  }
+
+  entries.sort((a, b) => {
+    const [yearA, seasonA] = semesterSortKey(a.candidate.semester);
+    const [yearB, seasonB] = semesterSortKey(b.candidate.semester);
+    if (yearA !== yearB) return yearA - yearB;
+    if (seasonA !== seasonB) return seasonA - seasonB;
+    return a.index - b.index;
+  });
+
+  return {
+    candidates: entries.map((entry) => entry.candidate),
+    pending,
+    unsupportedGrades,
+    unsupportedGradeValues: Array.from(unsupportedValues).sort(),
+    missingCredits,
+    missingTitles,
+  };
+}
+
+function gradeRowKey(code: string, semester: string): string {
+  return `${code.trim().toUpperCase()}|${semester.trim().toLowerCase().replace(/\s+/g, " ")}`;
+}
+
+function idSlug(value: string): string {
+  return value
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || "row";
+}
+
+export function mergeIrasGrades(
+  existing: CourseRecord[],
+  candidates: IrasGradeCandidate[],
+): { records: CourseRecord[]; added: number; updated: number } {
+  const records = existing.map((record) => ({ ...record }));
+  const indexByKey = new Map<string, number>();
+  records.forEach((record, index) => {
+    const key = gradeRowKey(record.code, record.semester || "Unknown semester");
+    if (!indexByKey.has(key)) indexByKey.set(key, index);
+  });
+
+  let added = 0;
+  let updated = 0;
+
+  for (const candidate of candidates) {
+    const semester = candidate.semester || "Unknown semester";
+    const key = gradeRowKey(candidate.courseId, semester);
+    const existingIndex = indexByKey.get(key);
+    if (existingIndex !== undefined) {
+      const current = records[existingIndex];
+      records[existingIndex] = {
+        ...current,
+        title: current.title || candidate.title,
+        credits: current.credits > 0 ? current.credits : candidate.credits,
+        grade: candidate.grade,
+        group: current.group !== "Other" ? current.group : candidate.group,
+        semester: current.semester || semester,
+        source: "iras",
+      };
+      updated += 1;
+      continue;
+    }
+
+    const baseId = `iras-grade-${idSlug(candidate.courseId)}-${idSlug(semester)}`;
+    let id = baseId;
+    let suffix = 2;
+    while (records.some((record) => record.id === id)) {
+      id = `${baseId}-${suffix}`;
+      suffix += 1;
+    }
+    records.push({
+      id,
+      code: candidate.courseId,
+      title: candidate.title,
+      credits: candidate.credits,
+      grade: candidate.grade,
+      group: candidate.group,
+      semester,
+      source: "iras",
+    });
+    indexByKey.set(key, records.length - 1);
+    added += 1;
+  }
+
+  // Latest-attempt rules rely on array order being chronological. Keep the
+  // saved transcript in semester order after an IRAS merge so an imported
+  // older semester never looks newer than a manual record.
+  const sorted = records
+    .map((record, index) => ({ record, index }))
+    .sort((a, b) => {
+      const [yearA, seasonA] = semesterSortKey(
+        a.record.semester || "Unknown semester",
+      );
+      const [yearB, seasonB] = semesterSortKey(
+        b.record.semester || "Unknown semester",
+      );
+      if (yearA !== yearB) return yearA - yearB;
+      if (seasonA !== seasonB) return seasonA - seasonB;
+      return a.index - b.index;
+    })
+    .map((entry) => entry.record);
+
+  return { records: sorted, added, updated };
+}
+
 export type IrasBundleSummary = {
   offeredSections: number;
   uniqueCourses: number;
   openSections: number;
   unknownTimeSections: number;
   registeredCourses: number;
+  gradedRegisteredCourses: number;
   catalogueRows: number;
+  courseGroupCreditRows: number;
+  prerequisiteRows: number;
+  catalogCourses: number;
+  totalCreditEarned: number | null;
   advisors: string[];
   groups: string[];
 };
@@ -376,15 +770,29 @@ export function summarizeIrasBundle(bundle: IrasBridgeBundle): IrasBundleSummary
   const groups = new Set<string>();
   let openSections = 0;
   let unknownTimeSections = 0;
+  let gradedRegisteredCourses = 0;
+  let totalCreditEarned: number | null = null;
 
   for (const section of bundle.offeredSections) {
     courseIds.add(section.courseId);
     if (section.seats > 0) openSections += 1;
     if (parseTime(section.time) === null) unknownTimeSections += 1;
   }
+  for (const row of bundle.registeredCourses) {
+    if (row.grade) gradedRegisteredCourses += 1;
+  }
   for (const row of bundle.catalogue) {
     if (row.advisorName) advisors.add(row.advisorName);
     if (row.groupName) groups.add(row.groupName);
+  }
+  for (const row of bundle.courseGroupCredits) {
+    if (row.courseGroupName) groups.add(row.courseGroupName);
+    if (row.totalCreditEarned !== null) {
+      totalCreditEarned =
+        totalCreditEarned === null
+          ? row.totalCreditEarned
+          : Math.max(totalCreditEarned, row.totalCreditEarned);
+    }
   }
 
   return {
@@ -393,7 +801,12 @@ export function summarizeIrasBundle(bundle: IrasBridgeBundle): IrasBundleSummary
     openSections,
     unknownTimeSections,
     registeredCourses: bundle.registeredCourses.length,
+    gradedRegisteredCourses,
     catalogueRows: bundle.catalogue.length,
+    courseGroupCreditRows: bundle.courseGroupCredits.length,
+    prerequisiteRows: bundle.prerequisites.length,
+    catalogCourses: bundle.catalogCourses.length,
+    totalCreditEarned,
     advisors: Array.from(advisors).sort((a, b) => a.localeCompare(b)),
     groups: Array.from(groups).sort((a, b) => a.localeCompare(b)),
   };

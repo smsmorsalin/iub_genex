@@ -65,6 +65,10 @@ export function buildIrasEndpoints(studentId) {
     offeredCourses: `${IRAS_API_BASE}/api/v1/registration/${id}/all-offer-courses`,
     registeredCourses: `${IRAS_API_BASE}/api/v1/registration/student-registered-courses/${id}/all`,
     catalogue: `${IRAS_API_BASE}/api/v1/registration/student-catelogue-requirment/${id}`,
+    courseGroupCredits: `${IRAS_API_BASE}/api/v1/administration/student-course-group-credit/${id}`,
+    prerequisites: `${IRAS_API_BASE}/api/v1/registration/${id}/pre-requisite-courses`,
+    catalogFoundation: `${IRAS_API_BASE}/api/v1/common/catalouge-details/${id}/Foundation`,
+    catalogMajor: `${IRAS_API_BASE}/api/v1/common/catalouge-details/${id}/Major`,
   };
 }
 
