@@ -16,14 +16,8 @@ npm run dev      # start the app at http://localhost:3000
 npm test         # deterministic rules tests (Vitest)
 npm run lint     # ESLint
 npm run build    # production build (all routes prerender statically)
-npm run cf:build # adapt the Next.js build for Cloudflare Workers
-npm run cf:preview # preview the adapted worker locally
 npm run start    # serve the production build
 ```
-
-### Cloudflare Workers Builds
-
-The app uses the OpenNext Cloudflare adapter. In the Worker's **Settings → Builds**, set the Build command to `npm run cf:build`; use `npx wrangler deploy` as the Deploy command. The Wrangler entry point, asset binding, compatibility date, and Node.js compatibility flag are in [`wrangler.jsonc`](./wrangler.jsonc). Run `npm run cf:deploy` for a direct CLI deployment.
 
 ## What is implemented
 
