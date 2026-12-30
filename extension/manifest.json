@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "IUB Genex Bridge (unofficial)",
-  "version": "0.4.3",
-  "description": "Fetches your own IRAS planning data on this PC (credentials never stored), or captures pages you open, and hands sanitized data to IUB Genex. Unofficial; use at your own risk.",
+  "version": "0.4.4",
+  "description": "Syncs your own IRAS data locally to IUB Genex. Credentials are never stored.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -26,24 +26,6 @@
     "default_popup": "src/popup.html"
   },
   "content_scripts": [
-    {
-      "matches": [
-        "https://iras.iub.edu.bd/*",
-        "https://irasv1.iub.edu.bd/*"
-      ],
-      "js": ["src/content.js"],
-      "run_at": "document_start",
-      "world": "ISOLATED"
-    },
-    {
-      "matches": [
-        "https://iras.iub.edu.bd/*",
-        "https://irasv1.iub.edu.bd/*"
-      ],
-      "js": ["src/page-hook.js"],
-      "run_at": "document_start",
-      "world": "MAIN"
-    },
     {
       "matches": [
         "http://localhost/*",

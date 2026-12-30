@@ -1,9 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import Link from "next/link";
 import {
-  ArrowUpRight,
   BookOpen,
   Clock,
   GraduationCap,
@@ -108,7 +106,7 @@ export default function AdvisorPage() {
               </p>
               <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
                 <Clock className="h-3.5 w-3.5" />
-                Last IRAS import:{" "}
+                Last IRAS sync:{" "}
                 <span className="font-semibold text-ink-2">
                   {formatDateTime(importedAt ?? bundle.capturedAt)}
                 </span>
@@ -372,12 +370,6 @@ export default function AdvisorPage() {
                   catalogue response as-is. Degree rules can change; verify
                   with your advisor.
                 </p>
-                <Link
-                  href="/import"
-                  className="btn btn-secondary px-3 py-2 text-xs"
-                >
-                  IRAS import <ArrowUpRight className="h-3.5 w-3.5" />
-                </Link>
               </div>
             </section>
           )}
@@ -455,11 +447,6 @@ export default function AdvisorPage() {
               "Admin updates with a review log; students can suggest corrections.",
             ]}
           />
-          <div className="mt-5 flex justify-center">
-            <Link href="/import" className="btn btn-secondary">
-              Open IRAS import <ArrowUpRight className="h-4 w-4" />
-            </Link>
-          </div>
         </>
       )}
     </div>

@@ -53,7 +53,28 @@ export default function SettingsPage() {
     URL.revokeObjectURL(url);
   }
 
-  function resetData() {
+  async function resetData() {
+    const requestId = `clear-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    await new Promise<void>((resolve) => {
+      const timeout = window.setTimeout(resolve, 750);
+      function onMessage(event: MessageEvent) {
+        if (
+          event.source !== window ||
+          event.origin !== window.location.origin ||
+          event.data?.source !== "iub-genex-bridge" ||
+          event.data?.type !== "iras-bridge-cleared" ||
+          event.data?.requestId !== requestId
+        ) return;
+        window.clearTimeout(timeout);
+        window.removeEventListener("message", onMessage);
+        resolve();
+      }
+      window.addEventListener("message", onMessage);
+      window.postMessage(
+        { source: "iub-genex-app", type: "iras-bridge-clear", requestId },
+        window.location.origin,
+      );
+    });
     clearAllAppData();
     window.location.reload();
   }
@@ -87,8 +108,8 @@ export default function SettingsPage() {
             Your data stays on this device
           </h2>
           <p className="mt-1 text-xs leading-5 text-muted">
-            Grades, attendance, calculator rows, feedback, and IRAS bridge
-            imports are stored only in this browser&apos;s local storage. There
+            Grades, attendance, calculator rows, feedback, and the IRAS bridge
+            snapshot are stored only in this browser. There
             is no account or server sync yet.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
@@ -100,7 +121,7 @@ export default function SettingsPage() {
               onClick={() => {
                 if (
                   window.confirm(
-                    "Clear saved grades, attendance, calculator, feedback, and IRAS import data from this device? This cannot be undone.",
+                    "Clear saved grades, attendance, calculator, feedback, and IRAS sync data from this device? This cannot be undone.",
                   )
                 ) {
                   resetData();
@@ -161,7 +182,7 @@ export default function SettingsPage() {
             </a>
             . Unofficial student project, not affiliated with or endorsed by
             Independent University, Bangladesh. The app stores user-entered or
-            imported data in local browser storage; it does not fetch from IRAS
+            synced data in local browser storage; it does not fetch from IRAS
             directly.
           </p>
           <a

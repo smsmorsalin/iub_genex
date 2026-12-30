@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
@@ -463,17 +462,17 @@ export default function RoutinePage() {
             ? "Choose courses from your saved IRAS offers and compare clash-free weekly plans. Times use the observed day codes: Sat–Thu, with R = Thursday."
             : DEFAULT_SECTIONS.length > 0
               ? "Choose courses from the demo catalog and compare clash-free weekly plans. Times use the observed day codes: Sat–Thu, with R = Thursday."
-              : "Import your current offered sections from IRAS to build and download a course plan."
+              : "Sync with IRAS in the extension to load current offered sections and build a course plan."
         }
         actions={
           <>
             <span className="badge badge-brand">
               <Sparkles className="h-3 w-3" />{" "}
               {importedBundle
-                ? `IRAS import · ${formatCapturedDate(importedBundle.capturedAt)}`
+                ? `IRAS sync · ${formatCapturedDate(importedBundle.capturedAt)}`
                 : DEFAULT_SECTIONS.length > 0
                   ? "Fictional demo sections"
-                  : "No IRAS sections imported"}
+                  : "No IRAS sections synced"}
             </span>
             <button
               type="button"
@@ -489,12 +488,9 @@ export default function RoutinePage() {
       {!importedBundle && DEFAULT_SECTIONS.length === 0 && (
         <section className="card-soft mb-5 flex flex-wrap items-center justify-between gap-3 p-4">
           <p className="text-xs leading-5 text-ink-2">
-            No live sections are saved in this browser yet. Import your own
-            IRAS snapshot to populate Course Planning.
+            No live sections are saved in this browser yet. Sync with IRAS in
+            the IUB Genex extension; Course Planning updates automatically.
           </p>
-          <Link href="/import" className="btn btn-secondary px-3 py-2 text-xs">
-            Open IRAS import
-          </Link>
         </section>
       )}
 
@@ -806,7 +802,7 @@ export default function RoutinePage() {
                 </h2>
                 <p className="mt-1 max-w-sm text-sm text-muted">
                   {catalog.length === 0
-                    ? "Import your current offered sections from IRAS first."
+                    ? "Sync with IRAS in the extension to load current offered sections first."
                     : "This plan is empty. Select courses on the left to build it."}
                 </p>
               </div>
@@ -1052,7 +1048,7 @@ export default function RoutinePage() {
 
       <p className="mt-6 text-[11px] leading-5 text-muted">
         {importedBundle
-          ? "Sections come from your saved IRAS bridge import and stay in this browser. Nothing is fetched live. Always confirm times, seats, and faculty in IRAS before registering."
+          ? "Sections come from your latest IRAS sync and stay in this browser. Nothing is fetched live. Always confirm times, seats, and faculty in IRAS before registering."
           : "Demo catalog only. No IRAS data is fetched or stored. Confirm section times, seats, and faculty in IRAS or with IUB before registering."}
       </p>
     </div>

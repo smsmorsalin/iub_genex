@@ -76,9 +76,9 @@ async function ensureIrasRequestHeaders() {
   });
 }
 
-// Let our own content script observe sanitized session updates so an open
-// /import page can refresh live. The page itself still cannot read extension
-// storage; the content script only relays the sanitized bundle via postMessage.
+// Let the IUB Genex content script observe sanitized session updates and
+// forward them to the same-origin app page. The page cannot read extension
+// storage directly.
 try {
   const accessLevelResult = chrome.storage.session.setAccessLevel?.({
     accessLevel: "TRUSTED_AND_UNTRUSTED_CONTEXTS",
@@ -88,7 +88,7 @@ try {
   }
 } catch {
   // Older Chrome versions may not support session access levels; live
-  // updates then wait until the /import page reconnects.
+  // updates then wait until the Genex page reconnects.
 }
 
 function emptyState() {
@@ -147,78 +147,6 @@ function notifyProgress(stage) {
   } catch {
     // Popup may be closed; progress messages are optional.
   }
-}
-
-async function applyCapture(message) {
-  let result;
-  if (message.kind === "offeredCourses") {
-    result = sanitizeOfferedCourses(message.payload);
-  } else if (message.kind === "registeredCourses") {
-    result = sanitizeRegisteredCourses(message.payload);
-  } else if (message.kind === "catalogue") {
-    result = sanitizeCatalogue(message.payload);
-  } else if (message.kind === "courseGroupCredits") {
-    result = sanitizeCourseGroupCredits(message.payload);
-  } else if (message.kind === "prerequisites") {
-    result = sanitizePrerequisites(message.payload);
-  } else if (message.kind === "catalogFoundation") {
-    result = sanitizeCatalogCourses(message.payload);
-  } else if (message.kind === "catalogMajor") {
-    result = sanitizeCatalogCourses(message.payload);
-  } else {
-    return { ok: false, error: "Unknown capture type." };
-  }
-
-  if (!result.recognized) {
-    return {
-      ok: false,
-      ignored: true,
-      error: "IRAS returned an unexpected response shape; captured data was kept.",
-    };
-  }
-
-  const state = await getState();
-  let count = 0;
-  let skipped = result.skipped;
-
-  if (message.kind === "offeredCourses") {
-    state.offeredSections = result.sections;
-    count = result.sections.length;
-  } else if (message.kind === "registeredCourses") {
-    state.registeredCourses = result.records;
-    count = result.records.length;
-  } else if (message.kind === "catalogue") {
-    state.catalogue = result.rows;
-    count = result.rows.length;
-  } else if (message.kind === "courseGroupCredits") {
-    state.courseGroupCredits = result.rows;
-    count = result.rows.length;
-  } else if (message.kind === "prerequisites") {
-    state.prerequisites = result.rows;
-    count = result.rows.length;
-  } else if (message.kind === "catalogFoundation") {
-    state.catalogFoundation = result.rows;
-    count = result.rows.length;
-  } else {
-    state.catalogMajor = result.rows;
-    count = result.rows.length;
-  }
-
-  state.updatedAt = {
-    ...state.updatedAt,
-    [message.kind]:
-      typeof message.capturedAt === "string"
-        ? message.capturedAt
-        : new Date().toISOString(),
-  };
-  state.skipped = { ...state.skipped, [message.kind]: skipped };
-
-  await chrome.storage.session.set({ [STORAGE_KEY]: state });
-  return { ok: true, count, skipped };
-}
-
-function handleCapture(message) {
-  return withStateLock(() => applyCapture(message));
 }
 
 async function irasFetch(url, options, timeoutMs) {
@@ -529,32 +457,24 @@ function isExtensionPage(sender) {
   );
 }
 
-function isIrasPageSender(sender) {
-  const url =
-    typeof sender?.tab?.url === "string"
-      ? sender.tab.url
-      : typeof sender?.url === "string"
-        ? sender.url
-        : "";
-  return /^https:\/\/(?:iras\.iub\.edu\.bd|irasv1\.iub\.edu\.bd)(?::\d+)?\//.test(
-    url,
-  );
+function isGenexPage(sender) {
+  const url = sender?.tab?.url ?? sender?.url ?? "";
+  try {
+    const origin = new URL(url).origin;
+    return new Set([
+      "http://localhost",
+      "http://127.0.0.1",
+      "https://iub-genex.vercel.app",
+      "https://iub-genex.smsmorsalin.workers.dev",
+    ]).has(origin);
+  } catch {
+    return false;
+  }
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     try {
-      if (message && message.type === "capture") {
-        if (!isIrasPageSender(sender)) {
-          sendResponse({
-            ok: false,
-            error: "Capture is only accepted from IRAS pages.",
-          });
-          return;
-        }
-        sendResponse(await handleCapture(message));
-        return;
-      }
       if (message && message.type === "getState") {
         sendResponse({ ok: true, state: await getState() });
         return;
@@ -589,6 +509,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return;
         }
         sendResponse(await handleDirectSync(message));
+        return;
+      }
+      if (message && message.type === "clearFromGenex") {
+        if (!isGenexPage(sender)) {
+          sendResponse({ ok: false, error: "Clear is only allowed from IUB Genex pages." });
+          return;
+        }
+        await chrome.storage.session.remove(STORAGE_KEY);
+        sendResponse({ ok: true });
         return;
       }
       if (message && message.type === "clear") {

@@ -9,7 +9,8 @@ export const STORAGE_KEYS = {
   feedback: "iubgenex-feedback-v1",
   irasBundle: "iubgenex-iras-import-v1",
   irasImportedAt: "iubgenex-iras-imported-at-v1",
-  irasOnboarding: "iubgenex-iras-onboarding-v1",
+  irasOnboarding: "iubgenex-iras-onboarding-v2",
+  irasSetupProgress: "iubgenex-iras-setup-progress-v1",
   routinePlans: "iubgenex-course-plans-v1",
   routinePlansInitialized: "iubgenex-course-plans-initialized-v1",
   adviceRetakes: "iubgenex-advice-retake-selections-v1",
@@ -18,6 +19,8 @@ export const STORAGE_KEYS = {
   routineSelectedCourses: "iubgenex-course-planning-selected-courses-v1",
   theme: "iubgenex-theme",
 } as const;
+
+export const IRAS_BUNDLE_UPDATED_EVENT = "iub-genex:iras-bundle-updated";
 
 export function readStorage<T>(key: string, fallback: T): T {
   try {
@@ -36,6 +39,9 @@ export function clearAllAppData(): void {
       if (key === STORAGE_KEYS.theme) continue;
       window.localStorage.removeItem(key);
     }
+    window.dispatchEvent(
+      new CustomEvent(IRAS_BUNDLE_UPDATED_EVENT, { detail: null }),
+    );
   } catch {
     // Storage can be unavailable in private contexts; ignore.
   }

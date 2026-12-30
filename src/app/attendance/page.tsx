@@ -1,13 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import Link from "next/link";
 import {
   BookOpen,
   Check,
   ClipboardCheck,
   Clock,
-  Download,
   Minus,
   Plus,
   Printer,
@@ -39,7 +37,6 @@ import {
   normalizeCourseCode,
   type GradeValue,
 } from "@/lib/grades";
-import { OWNER_NAME, OWNER_STUDENT_ID } from "@/lib/site";
 
 const GRADE_SET = new Set<string>(GRADE_VALUES);
 const SEASON_ORDER = ["Spring", "Summer", "Autumn", "Fall", "Winter"];
@@ -320,7 +317,7 @@ export default function AttendancePage() {
       <PageHeader
         eyebrow="Academic tools"
         title="Attendance"
-        description="Your semester-wise registered courses with class counts and percentages in one clear view. Imported counts are an unofficial copy from your own IRAS snapshot."
+        description="Your semester-wise registered courses with class counts and percentages in one clear view. Synced counts are an unofficial copy from your own IRAS snapshot."
         actions={
           <>
             <span className="badge badge-warning">
@@ -356,7 +353,7 @@ export default function AttendancePage() {
                 Name
               </dt>
               <dd className="mt-0.5 break-words font-medium text-ink">
-                {profile?.studentName || OWNER_NAME}
+                {profile?.studentName || "Guest"}
               </dd>
             </div>
             <div>
@@ -364,7 +361,7 @@ export default function AttendancePage() {
                 Student ID
               </dt>
               <dd className="mt-0.5 break-words font-mono font-semibold text-ink">
-                {profile?.studentId || OWNER_STUDENT_ID}
+                {profile?.studentId || "Not available"}
               </dd>
             </div>
             <div>
@@ -377,7 +374,7 @@ export default function AttendancePage() {
             </div>
             <div>
               <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">
-                Last IRAS import
+                Last IRAS sync
               </dt>
               <dd className="mt-0.5 flex items-center gap-1.5 text-ink">
                 <Clock className="h-3.5 w-3.5 shrink-0 text-muted" />
@@ -563,7 +560,7 @@ export default function AttendancePage() {
                 onClick={() => loadSemester(activeSelection)}
                 disabled={!ready}
                 className="btn btn-primary px-4 py-2 text-xs"
-                title="Replace displayed counts with the selected semester from your saved IRAS import"
+                title="Replace displayed counts with the selected semester from your latest IRAS sync"
               >
                 <RefreshCw className="h-4 w-4" /> Sync from IRAS
               </button>
@@ -592,13 +589,8 @@ export default function AttendancePage() {
             <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted">
               {semesterOptions.length > 0
                 ? "Choose the year and semester above, then click Load to show your attendance."
-                : "Import your IRAS snapshot from the extension, then come back here to load your semester courses."}
+                : "Open the IUB Genex extension and sync with IRAS. Your registered courses will appear here automatically."}
             </p>
-            {semesterOptions.length === 0 && (
-              <Link href="/import" className="btn btn-primary mt-4 text-xs">
-                <Download className="h-4 w-4" /> Go to IRAS import
-              </Link>
-            )}
           </div>
         ) : (
           <>
@@ -839,8 +831,8 @@ export default function AttendancePage() {
       </details>
 
       <p className="mt-5 text-[11px] leading-5 text-muted">
-        Attendance is self-recorded or imported from your own IRAS snapshot and
-        stored only in this browser. Imported counts are unofficial and may be
+        Attendance is self-recorded or synced from your own IRAS snapshot and
+        stored only in this browser. Synced counts are unofficial and may be
         stale or incomplete; they do not replace official IRAS attendance.
         Verify important decisions with your course faculty or advisor.
       </p>

@@ -22,7 +22,7 @@ export default function PrivacyPage() {
         </div>
 
         <div>
-          <h2 className="text-sm font-semibold text-ink">Imported data</h2>
+          <h2 className="text-sm font-semibold text-ink">Synced data</h2>
           <p className="mt-1 text-sm leading-6 text-muted">
             The extension keeps a limited snapshot of your offered courses,
             registered courses, attendance counts, catalogue rows, earned
@@ -44,10 +44,9 @@ export default function PrivacyPage() {
           </h2>
           <p className="mt-1 text-sm leading-6 text-muted">
             The extension does not send this snapshot to analytics or other
-            third parties. You can clear the extension snapshot from its popup
-            and remove the saved IUB Genex import from the IRAS import page or
-            Settings. Do not use the import on a shared device without clearing
-            your data afterward.
+            third parties. Use Settings to clear the saved app data and the
+            extension&apos;s temporary snapshot from this browser. Do not sync
+            on a shared device without clearing its data afterward.
           </p>
         </div>
 
