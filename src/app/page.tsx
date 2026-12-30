@@ -243,7 +243,7 @@ export default function HomePage() {
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-2.5">
               <Link
-                href="/import"
+                href="/import?start=1"
                 className="btn border border-white/25 bg-white/10 text-white backdrop-blur hover:bg-white/15"
               >
                 <Upload className="h-4 w-4" />
@@ -269,7 +269,7 @@ export default function HomePage() {
                 {lastImportAt && (
                   <p className="inline-flex flex-wrap items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1 text-[11px] text-white/85 backdrop-blur">
                     <Clock className="h-3.5 w-3.5" />
-                    Last IRAS sync:{" "}
+                    Last IRAS import:{" "}
                     <span className="font-semibold text-white">
                       {formatDateTime(lastImportAt)}
                     </span>
@@ -536,7 +536,7 @@ export default function HomePage() {
               <p className="text-[11px] leading-4 text-muted">
                 {hasGrades || hasAttendance
                   ? "Your records are saved locally in this browser."
-                  : "No academic records are saved yet. Add them on the Grades or Attendance page, or sync IRAS with the extension."}
+                  : "No academic records are saved yet. Add them on the Grades or Attendance page, or import from IRAS."}
               </p>
             </div>
           </section>
@@ -544,12 +544,18 @@ export default function HomePage() {
           <section className="card animate-in p-5">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <p className="eyebrow">IRAS sync</p>
+                <p className="eyebrow">IRAS import</p>
                 <h2 className="mt-1 text-lg font-semibold tracking-tight text-ink">
                   Latest snapshot
                 </h2>
               </div>
-              <span className="badge badge-success">Automatic</span>
+              <Link
+                href="/import"
+                className="btn btn-secondary px-3 py-2 text-xs"
+              >
+                {irasSummary ? "Manage" : "Connect"}
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
             {irasSummary ? (
               <>
@@ -599,14 +605,14 @@ export default function HomePage() {
                 <p className="mt-3 text-[11px] leading-5 text-muted">
                   Sanitized snapshot saved on this device. Graded rows feed My
                   Grades and the local CGPA calculation; attendance counts are
-                  available on Attendance; requirements and credits are
+                  imported on the Attendance page; requirements and credits are
                   on the Advisor page.
                 </p>
               </>
             ) : (
               <p className="mt-3 text-[11px] leading-5 text-muted">
-                No IRAS snapshot saved yet. Sync with IRAS in the Bridge
-                extension in this browser to load offered courses, grades, attendance counts,
+                No IRAS snapshot saved yet. Connect the Bridge extension on
+                this PC to bring in offered courses, grades, attendance counts,
                 catalogue requirements, earned credits, prerequisites, and the
                 program course catalog.
               </p>

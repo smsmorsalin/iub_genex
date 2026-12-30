@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo } from "react";
-import { Clock, ShieldCheck, UserRound, Users } from "lucide-react";
+import Link from "next/link";
+import { ArrowUpRight, Clock, ShieldCheck, UserRound, Users } from "lucide-react";
 import { ComingSoon } from "@/components/coming-soon";
 import { formatDateTime } from "@/lib/datetime";
 import {
@@ -83,7 +84,7 @@ export function FacultyDirectory() {
               </p>
               <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
                 <Clock className="h-3.5 w-3.5" />
-                Last IRAS sync:{" "}
+                Last IRAS import:{" "}
                 <span className="font-semibold text-ink-2">
                   {formatDateTime(importedAt ?? bundle.capturedAt)}
                 </span>
@@ -105,6 +106,12 @@ export function FacultyDirectory() {
                   </h2>
                 </div>
               </div>
+              <Link
+                href="/import"
+                className="btn btn-secondary px-3 py-2 text-xs"
+              >
+                Review snapshot <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
 
             <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -172,6 +179,13 @@ export function FacultyDirectory() {
         ]}
       />
 
+      {!bundle && (
+        <div className="flex justify-center">
+          <Link href="/import" className="btn btn-secondary">
+            Open IRAS import <ArrowUpRight className="h-4 w-4" />
+          </Link>
+        </div>
+      )}
     </div>
   );
 }

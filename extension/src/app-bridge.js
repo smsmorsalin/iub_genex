@@ -6,13 +6,15 @@
   const REQUEST_TYPE = "iras-bridge-request";
   const RESPONSE_TYPE = "iras-bridge-response";
   const UPDATE_TYPE = "iras-bridge-update";
-  const CLEAR_REQUEST_TYPE = "iras-bridge-clear";
-  const CLEAR_RESPONSE_TYPE = "iras-bridge-cleared";
   // Mirrors STORAGE_KEY in background.js; session storage is shared by the
   // extension's own pages and scripts.
   const STORAGE_KEY = "irasBridgeStateV1";
 
   let hasConnected = false;
+
+  function onImportPage() {
+    return /^\/import(\/|$)/.test(window.location.pathname);
+  }
 
   async function readBundle() {
     const [bundleResponse, stateResponse] = await Promise.all([
@@ -34,13 +36,14 @@
     return null;
   }
 
-  // Keep an open Genex tab in sync when direct sync
-  // finishes. No network; same-origin message only.
+  // Keep an open /import tab in sync when direct sync or passive capture
+  // finishes after the page loaded. No network; same-origin message only.
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (
       areaName !== "session" ||
       !changes[STORAGE_KEY] ||
-      !hasConnected
+      !hasConnected ||
+      !onImportPage()
     ) {
       return;
     }
@@ -72,8 +75,7 @@
       !message ||
       message.source !== REQUEST_SOURCE ||
       (message.type !== REQUEST_TYPE &&
-        message.type !== DETECT_REQUEST_TYPE &&
-        message.type !== CLEAR_REQUEST_TYPE) ||
+        message.type !== DETECT_REQUEST_TYPE) ||
       typeof message.requestId !== "string" ||
       message.requestId.length > 100
     ) {
@@ -93,33 +95,7 @@
       return;
     }
 
-    if (message.type === CLEAR_REQUEST_TYPE) {
-      chrome.runtime.sendMessage({ type: "clearFromGenex" }).then(
-        (result) => {
-          window.postMessage(
-            {
-              source: RESPONSE_SOURCE,
-              type: CLEAR_RESPONSE_TYPE,
-              requestId: message.requestId,
-              ok: result?.ok === true,
-            },
-            window.location.origin,
-          );
-        },
-        () => {
-          window.postMessage(
-            {
-              source: RESPONSE_SOURCE,
-              type: CLEAR_RESPONSE_TYPE,
-              requestId: message.requestId,
-              ok: false,
-            },
-            window.location.origin,
-          );
-        },
-      );
-      return;
-    }
+    if (!onImportPage()) return;
 
     (async () => {
       let payload;
@@ -133,7 +109,7 @@
             ok: false,
             empty: true,
             error:
-              "The bridge extension is connected, but no IRAS data is captured yet. Sync with IRAS from the extension popup.",
+              "The bridge extension is connected, but no IRAS data is captured yet. Use Direct sync in the extension popup, or open the relevant IRAS pages first.",
           };
         }
       } catch {

@@ -99,7 +99,7 @@ export default function AdvicePage() {
           {importedAt && (
             <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
               <Clock className="h-3.5 w-3.5" />
-              Last IRAS sync:{" "}
+              Last IRAS import:{" "}
               <span className="font-semibold text-ink-2">
                 {formatDateTime(importedAt)}
               </span>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -22,20 +22,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { OWNER_PORTFOLIO_URL } from "@/lib/site";
+import { OWNER_NAME, OWNER_PORTFOLIO_URL, OWNER_STUDENT_ID } from "@/lib/site";
 import { IrasOnboarding } from "@/components/iras-onboarding";
 import { ThemeCycleButton, ThemeProvider } from "@/components/theme";
-import {
-  IRAS_BUNDLE_UPDATED_EVENT,
-  STORAGE_KEYS,
-  useStoredState,
-} from "@/lib/storage";
-import {
-  buildIrasGradeCandidates,
-  parseIrasBridgeBundle,
-  replaceIrasGrades,
-  type IrasBridgeBundle,
-} from "@/lib/iras";
+import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
+import type { IrasBridgeBundle } from "@/lib/iras";
 
 type NavItem = {
   href: string;
@@ -204,115 +195,12 @@ function Sidebar({
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [storedBundle, setStoredBundle] = useStoredState<IrasBridgeBundle | null>(
+  const [storedBundle] = useStoredState<IrasBridgeBundle | null>(
     STORAGE_KEYS.irasBundle,
     null,
   );
-  useEffect(() => {
-    let active = true;
-    const requestId = `iras-auto-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-    function receiveBridgeMessage(event: MessageEvent) {
-      if (event.source !== window || event.origin !== window.location.origin) return;
-      const message = event.data;
-      if (
-        message?.source !== "iub-genex-bridge" ||
-        (message.type !== "iras-bridge-response" &&
-          message.type !== "iras-bridge-update") ||
-        message.ok !== true
-      ) return;
-      if (message.type === "iras-bridge-response" && message.requestId !== requestId) return;
-
-      const parsed = parseIrasBridgeBundle(message.bundle);
-      if (!parsed.ok) return;
-      const bundle = parsed.bundle;
-      const rowCount =
-        bundle.offeredSections.length +
-        bundle.registeredCourses.length +
-        bundle.catalogue.length +
-        bundle.courseGroupCredits.length +
-        bundle.prerequisites.length +
-        bundle.catalogCourses.length;
-      if (rowCount === 0) return;
-
-      let previousCapturedAt = "";
-      try {
-        const raw = window.localStorage.getItem(STORAGE_KEYS.irasBundle);
-        if (raw) {
-          const previous = parseIrasBridgeBundle(JSON.parse(raw));
-          if (previous.ok) previousCapturedAt = previous.bundle.capturedAt;
-        }
-        if (previousCapturedAt === bundle.capturedAt) return;
-
-        window.localStorage.setItem(STORAGE_KEYS.irasBundle, JSON.stringify(bundle));
-        window.localStorage.setItem(
-          STORAGE_KEYS.irasImportedAt,
-          JSON.stringify(new Date().toISOString()),
-        );
-        const gradeBuild = buildIrasGradeCandidates(bundle);
-        window.localStorage.setItem(
-          STORAGE_KEYS.grades,
-          JSON.stringify(replaceIrasGrades(gradeBuild.candidates)),
-        );
-      } catch {
-        return;
-      }
-
-      setStoredBundle(bundle);
-      window.dispatchEvent(
-        new CustomEvent(IRAS_BUNDLE_UPDATED_EVENT, { detail: bundle }),
-      );
-      if (active) window.location.reload();
-    }
-
-    window.addEventListener("message", receiveBridgeMessage);
-    window.postMessage(
-      {
-        source: "iub-genex-app",
-        type: "iras-bridge-request",
-        requestId,
-      },
-      window.location.origin,
-    );
-    return () => {
-      active = false;
-      window.removeEventListener("message", receiveBridgeMessage);
-    };
-  }, [setStoredBundle]);
-  useEffect(() => {
-    function updateFromApp(event: Event) {
-      const bundle = (event as CustomEvent<IrasBridgeBundle | null>).detail;
-      setStoredBundle(bundle);
-    }
-    function updateFromOtherTab(event: StorageEvent) {
-      if (event.key !== STORAGE_KEYS.irasBundle) return;
-      if (!event.newValue) {
-        setStoredBundle(null);
-        return;
-      }
-      try {
-        const parsed = parseIrasBridgeBundle(JSON.parse(event.newValue));
-        setStoredBundle(parsed.ok ? parsed.bundle : null);
-      } catch {
-        setStoredBundle(null);
-      }
-    }
-
-    window.addEventListener(IRAS_BUNDLE_UPDATED_EVENT, updateFromApp);
-    window.addEventListener("storage", updateFromOtherTab);
-    return () => {
-      window.removeEventListener(IRAS_BUNDLE_UPDATED_EVENT, updateFromApp);
-      window.removeEventListener("storage", updateFromOtherTab);
-    };
-  }, [setStoredBundle]);
-
-  const profile = storedBundle?.profile;
-  const studentName =
-    typeof profile?.studentName === "string" && profile.studentName.trim()
-      ? profile.studentName.trim()
-      : "Guest";
-  const studentId =
-    typeof profile?.studentId === "string" ? profile.studentId.trim() : "";
+  const studentName = storedBundle?.profile?.studentName.trim() || OWNER_NAME;
+  const studentId = storedBundle?.profile?.studentId.trim() || OWNER_STUDENT_ID;
 
   return (
     <ThemeProvider>
@@ -375,11 +263,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <span className="truncate font-semibold text-ink">
                   {studentName}
                 </span>
-                {studentId && (
-                  <span className="shrink-0 font-mono text-muted">
-                    ({studentId})
-                  </span>
-                )}
+                <span className="shrink-0 font-mono text-muted">
+                  ({studentId})
+                </span>
               </div>
             </div>
             {children}
