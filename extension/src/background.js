@@ -66,7 +66,7 @@ async function ensureIrasRequestHeaders() {
         condition: {
           initiatorDomains: [chrome.runtime.id],
           urlFilter: "|https://iras.iub.edu.bd:8079/",
-          resourceTypes: ["xmlhttprequest"],
+          resourceTypes: ["xmlhttprequest", "other"],
         },
       },
     ],
