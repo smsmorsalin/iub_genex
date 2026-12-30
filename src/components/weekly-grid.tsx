@@ -1,6 +1,8 @@
 import type { CSSProperties } from "react";
+import { X } from "lucide-react";
 import {
-  getSectionHourBounds,
+  formatSlotTime,
+  getSlotTicks,
   parseTime,
   type Section,
 } from "@/lib/routine";
@@ -33,36 +35,40 @@ function colorFor(courseId: string) {
   return COLORS[hash % COLORS.length];
 }
 
-function hourLabel(hour24: number) {
-  const normalizedHour = hour24 % 24;
-  const suffix = normalizedHour >= 12 ? "PM" : "AM";
-  const hour12 =
-    normalizedHour % 12 === 0 ? 12 : normalizedHour % 12;
-  return `${hour12} ${suffix}`;
-}
+const SLOT_HEIGHT = 76; // height per 100-minute IUB period (8:00, 9:40, 11:20, ...)
 
-function formatMinutes(minutes: number) {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-}
-
-const HOUR_HEIGHT = 56;
-
-export function WeeklyGrid({ sections }: { sections: Section[] }) {
+export function WeeklyGrid({
+  sections,
+  onRemoveSection,
+}: {
+  sections: Section[];
+  onRemoveSection?: (section: Section) => void;
+}) {
   const parsed = sections
     .map((section) => ({ section, time: parseTime(section.time) }))
-    .filter((item): item is { section: Section; time: NonNullable<ReturnType<typeof parseTime>> } => item.time !== null);
+    .filter(
+      (
+        item,
+      ): item is {
+        section: Section;
+        time: NonNullable<ReturnType<typeof parseTime>>;
+      } => item.time !== null,
+    );
 
-  const { startHour, endHour } = getSectionHourBounds(sections);
-  const hourCount = endHour - startHour;
-  const totalHeight = hourCount * HOUR_HEIGHT;
-  const hours = Array.from({ length: hourCount + 1 }, (_, i) => startHour + i);
+  const { startMinute, endMinute, ticks } = getSlotTicks(sections);
+  const totalMinutes = Math.max(100, endMinute - startMinute);
+  const totalHeight = (totalMinutes / 100) * SLOT_HEIGHT;
 
   return (
     <div className="overflow-x-auto pb-1">
-      <div className="min-w-[740px]">
-        <div className="grid grid-cols-[56px_repeat(6,minmax(0,1fr))] gap-x-1 pb-2">
+      <div style={{ minWidth: 560 }}>
+        <div
+          className="gap-x-1 pb-2"
+          style={{
+            display: "grid",
+            gridTemplateColumns: "64px repeat(6, minmax(0, 1fr))",
+          }}
+        >
           <div />
           {DAYS.map((day) => (
             <div
@@ -74,25 +80,34 @@ export function WeeklyGrid({ sections }: { sections: Section[] }) {
           ))}
         </div>
 
-        <div className="grid grid-cols-[56px_repeat(6,minmax(0,1fr))] gap-x-1">
+        <div
+          className="gap-x-1"
+          style={{
+            display: "grid",
+            gridTemplateColumns: "64px repeat(6, minmax(0, 1fr))",
+          }}
+        >
           <div className="relative" style={{ height: totalHeight }}>
-            {hours.map((hour, index) => (
-              <span
-                key={hour}
-                className="absolute right-2 text-[10px] font-medium text-muted"
-                style={{
-                  top: index * HOUR_HEIGHT,
-                  transform:
-                    index === 0
-                      ? "translateY(0)"
-                      : index === hourCount
-                        ? "translateY(-100%)"
-                        : "translateY(-50%)",
-                }}
-              >
-                {hourLabel(hour)}
-              </span>
-            ))}
+            {ticks.map((minute, index) => {
+              const top = ((minute - startMinute) / 100) * SLOT_HEIGHT;
+              return (
+                <span
+                  key={minute}
+                  className="absolute right-2 whitespace-nowrap text-[10px] font-medium text-muted"
+                  style={{
+                    top,
+                    transform:
+                      index === 0
+                        ? "translateY(0)"
+                        : index === ticks.length - 1
+                          ? "translateY(-100%)"
+                          : "translateY(-50%)",
+                  }}
+                >
+                  {formatSlotTime(minute)}
+                </span>
+              );
+            })}
           </div>
 
           {DAYS.map((day) => {
@@ -105,20 +120,21 @@ export function WeeklyGrid({ sections }: { sections: Section[] }) {
                 className="relative rounded-xl border border-line bg-surface-2/60"
                 style={{ height: totalHeight }}
               >
-                {hours.slice(1).map((hour, index) => (
+                {ticks.slice(1, -1).map((minute) => (
                   <div
-                    key={hour}
+                    key={minute}
                     className="absolute inset-x-0 border-t border-dashed border-line"
-                    style={{ top: (index + 1) * HOUR_HEIGHT }}
+                    style={{
+                      top: ((minute - startMinute) / 100) * SLOT_HEIGHT,
+                    }}
                   />
                 ))}
 
                 {blocks.map(({ section, time }) => {
-                  const top =
-                    ((time.start - startHour * 60) / 60) * HOUR_HEIGHT;
+                  const top = ((time.start - startMinute) / 100) * SLOT_HEIGHT;
                   const height = Math.max(
-                    34,
-                    ((time.end - time.start) / 60) * HOUR_HEIGHT,
+                    42,
+                    ((time.end - time.start) / 100) * SLOT_HEIGHT,
                   );
                   const color = colorFor(section.courseId);
                   const style: CSSProperties = {
@@ -131,16 +147,29 @@ export function WeeklyGrid({ sections }: { sections: Section[] }) {
                     <div
                       key={`${day.code}-${section.id}`}
                       style={style}
-                      className="absolute inset-x-1 overflow-hidden rounded-lg border border-line border-l-[3px] px-1.5 py-1 shadow-sm"
-                      title={`${section.courseId} · ${section.courseName} · Section ${section.section} · ${section.time}`}
+                      className="group absolute inset-x-1 overflow-hidden rounded-lg border border-line border-l-[3px] px-1.5 py-1 shadow-sm"
+                      title={`${section.courseId} · ${section.courseName} · Section ${section.section} · ${formatSlotTime(time.start)}–${formatSlotTime(time.end)}`}
                     >
-                      <p className="truncate text-[10.5px] font-semibold leading-tight text-ink">
-                        {section.courseId}
-                      </p>
+                      <div className="flex items-start justify-between gap-1">
+                        <p className="truncate text-[10.5px] font-semibold leading-tight text-ink">
+                          {section.courseId}
+                        </p>
+                        {onRemoveSection && (
+                          <button
+                            type="button"
+                            onClick={() => onRemoveSection(section)}
+                            aria-label={`Remove ${section.courseId} Section ${section.section} from plan`}
+                            title={`Remove ${section.courseId}`}
+                            className="focus-ring -mr-0.5 -mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded text-muted transition hover:bg-danger/15 hover:text-danger"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
                       <p className="truncate text-[9.5px] leading-tight text-muted">
-                        Sec {section.section} · {formatMinutes(time.start)}
+                        Sec {section.section} · {formatSlotTime(time.start)}
                       </p>
-                      {height >= 60 && (
+                      {height >= 58 && (
                         <p className="truncate text-[9.5px] leading-tight text-muted">
                           {section.courseName}
                         </p>

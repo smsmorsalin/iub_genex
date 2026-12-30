@@ -129,7 +129,41 @@ describe("course records", () => {
     expect(computeEarnedCredits(DEFAULT_COURSES)).toBe(24);
     expect(computeGpaCredits(DEFAULT_COURSES)).toBe(27);
     expect(computeUniqueCourses(DEFAULT_COURSES)).toBe(9);
-    expect(computeWithdrawals(DEFAULT_COURSES)).toBe(1);
+    expect(computeWithdrawals(DEFAULT_COURSES)).toBe(0);
+  });
+
+  it("counts only courses whose latest attempt is a withdrawal", () => {
+    const records: CourseRecord[] = [
+      {
+        id: "w-retaken",
+        code: "CSE 101",
+        title: "Programming",
+        credits: 3,
+        grade: "W",
+        group: "Core Courses",
+        semester: "Spring 2025",
+      },
+      {
+        id: "retake-graded",
+        code: "CSE101",
+        title: "Programming",
+        credits: 3,
+        grade: "B",
+        group: "Core Courses",
+        semester: "Autumn 2025",
+      },
+      {
+        id: "w-open",
+        code: "MAT 200",
+        title: "Mathematics",
+        credits: 3,
+        grade: "W",
+        group: "Core Courses",
+        semester: "Spring 2026",
+      },
+    ];
+
+    expect(computeWithdrawals(records)).toBe(1);
   });
 
   it("uses the latest graded attempt for a retaken course", () => {

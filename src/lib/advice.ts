@@ -1,5 +1,6 @@
 import {
   GRADE_POINTS,
+  computeCgpaFromRecords,
   computeGpaCredits,
   getLatestAttempts,
   gradePointOf,
@@ -26,6 +27,12 @@ export type AdviceResult = {
   mandatory: AdviceItem[];
   improvements: AdviceItem[];
   attendance: AdviceItem[];
+  projection: {
+    currentCgpa: number;
+    maxCgpa: number;
+    maxGain: number;
+    retakesAssumed: number;
+  };
 };
 
 /**
@@ -40,6 +47,9 @@ export function buildAdvice(
   const mandatory: AdviceItem[] = [];
   const improvements: AdviceItem[] = [];
   const totalCgpaCredits = computeGpaCredits(records);
+  const currentCgpa = computeCgpaFromRecords(records);
+  let maximumAddedGradePoints = 0;
+  let retakesAssumed = 0;
 
   for (const attempt of getLatestAttempts(records)) {
     if (!attempt.graded) continue;
@@ -48,6 +58,11 @@ export function buildAdvice(
     if (gp === null) continue;
 
     if (record.grade === "F") {
+      const credits = Number(record.credits);
+      if (Number.isFinite(credits) && credits > 0) {
+        maximumAddedGradePoints += GRADE_POINTS.A * credits;
+        retakesAssumed += 1;
+      }
       mandatory.push({
         id: `mandatory-${attempt.code}`,
         kind: "mandatory",
@@ -61,9 +76,13 @@ export function buildAdvice(
     }
 
     if (totalCgpaCredits > 0 && gp < GRADE_POINTS["A-"]) {
-      const gain =
-        ((GRADE_POINTS.A - gp) * record.credits) / totalCgpaCredits;
+      const credits = Number(record.credits);
+      const gain = Number.isFinite(credits) && credits > 0
+        ? ((GRADE_POINTS.A - gp) * credits) / totalCgpaCredits
+        : 0;
       if (gain > 0) {
+        maximumAddedGradePoints += (GRADE_POINTS.A - gp) * credits;
+        retakesAssumed += 1;
         improvements.push({
           id: `improvement-${attempt.code}`,
           kind: "improvement",
@@ -80,6 +99,13 @@ export function buildAdvice(
 
   improvements.sort((a, b) => (b.gain ?? 0) - (a.gain ?? 0));
   const topImprovements = improvements.slice(0, improvementLimit);
+  const maxCgpa =
+    totalCgpaCredits > 0
+      ? Math.min(
+          4,
+          currentCgpa + maximumAddedGradePoints / totalCgpaCredits,
+        )
+      : 0;
 
   const attendanceAlerts: AdviceItem[] = [];
   for (const record of attendance) {
@@ -104,6 +130,12 @@ export function buildAdvice(
     mandatory,
     improvements: topImprovements,
     attendance: attendanceAlerts,
+    projection: {
+      currentCgpa,
+      maxCgpa,
+      maxGain: Math.max(0, maxCgpa - currentCgpa),
+      retakesAssumed,
+    },
   };
 }
 

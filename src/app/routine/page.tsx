@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
   Check,
@@ -13,6 +13,8 @@ import {
   Search,
   Sparkles,
   TriangleAlert,
+  Trash2,
+  X,
 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { WeeklyGrid } from "@/components/weekly-grid";
@@ -30,8 +32,7 @@ import {
 } from "@/lib/routine-data";
 import {
   buildCoursePlanCsv,
-  buildCoursePlanSvg,
-  getCoursePlanKey,
+  renderCoursePlanJpeg,
 } from "@/lib/course-plan";
 import {
   irasBundleToSections,
@@ -52,9 +53,9 @@ const DAY_OPTIONS = [
 
 const EARLIEST_OPTIONS = [
   { value: "", label: "Any time" },
-  { value: "540", label: "Not before 9:00 AM" },
-  { value: "600", label: "Not before 10:00 AM" },
-  { value: "660", label: "Not before 11:00 AM" },
+  { value: "580", label: "Not before 9:40 AM" },
+  { value: "680", label: "Not before 11:20 AM" },
+  { value: "780", label: "Not before 1:00 PM" },
 ];
 
 type CourseInfo = {
@@ -63,6 +64,15 @@ type CourseInfo = {
   credit: number;
   kind: "Theory" | "Lab";
   sections: Section[];
+};
+
+type SavedRoutinePlan = {
+  id: string;
+  name: string;
+  selected: string[];
+  sectionChoices: Record<string, string>;
+  earliestStart: string;
+  daysOff: string[];
 };
 
 function formatCapturedDate(iso: string) {
@@ -88,22 +98,93 @@ export default function RoutinePage() {
     STORAGE_KEYS.irasBundle,
     null,
   );
-  const [storedPlanNames, setStoredPlanNames] = useStoredState<
-    Record<string, string>
-  >(STORAGE_KEYS.routinePlanNames, {});
-  const [sectionChoices, setSectionChoices] = useStoredState<
+  const [savedPlans, setSavedPlans, plansReady] = useStoredState<SavedRoutinePlan[]>(
+    STORAGE_KEYS.routinePlans,
+    [],
+  );
+  const [sectionChoices, setSectionChoices, sectionChoicesReady] = useStoredState<
     Record<string, string>
   >(STORAGE_KEYS.routineSectionChoices, {});
-  const [selected, setSelected] = useStoredState<string[]>(
+  const [selected, setSelected, selectedReady] = useStoredState<string[]>(
     STORAGE_KEYS.routineSelectedCourses,
     [],
   );
+  const [activePlanId, setActivePlanId] = useState("");
+  const plansInitialized = useRef(false);
   const [earliestStart, setEarliestStart] = useState("");
   const [daysOff, setDaysOff] = useState<string[]>([]);
-  const [routineIndex, setRoutineIndex] = useState(0);
-  const [optionLimit, setOptionLimit] = useState(1);
-  const [includeAlternatives, setIncludeAlternatives] = useState(false);
   const [courseSearch, setCourseSearch] = useState("");
+
+  const activePlan = savedPlans.find((plan) => plan.id === activePlanId);
+
+  useEffect(() => {
+    if (
+      plansInitialized.current ||
+      !plansReady ||
+      !selectedReady ||
+      !sectionChoicesReady
+    ) {
+      return;
+    }
+    plansInitialized.current = true;
+    const currentPlans = Array.isArray(savedPlans) ? savedPlans : [];
+    let hasInitializedPlans = false;
+    try {
+      hasInitializedPlans =
+        window.localStorage.getItem(STORAGE_KEYS.routinePlansInitialized) ===
+        "true";
+      window.localStorage.setItem(STORAGE_KEYS.routinePlansInitialized, "true");
+    } catch {
+      // Keep planning available when browser storage is blocked.
+    }
+    const plan =
+      currentPlans[0] ??
+      (!hasInitializedPlans
+        ? {
+            id: `plan-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            name: "Plan 1",
+            selected: Array.isArray(selected) ? selected : [],
+            sectionChoices: sectionChoices ?? {},
+            earliestStart: "",
+            daysOff: [],
+          }
+        : undefined);
+    if (currentPlans.length === 0 && plan) setSavedPlans([plan]);
+    if (!plan) return;
+    setActivePlanId(plan.id);
+    setSelected(plan.selected);
+    setSectionChoices(plan.sectionChoices);
+    setEarliestStart(plan.earliestStart);
+    setDaysOff(plan.daysOff);
+  }, [
+    plansReady,
+    savedPlans,
+    sectionChoices,
+    sectionChoicesReady,
+    selected,
+    selectedReady,
+    setSavedPlans,
+    setSectionChoices,
+    setSelected,
+  ]);
+
+  useEffect(() => {
+    if (!plansInitialized.current || !activePlanId) return;
+    setSavedPlans((current) =>
+      current.map((plan) =>
+        plan.id === activePlanId
+          ? { ...plan, selected, sectionChoices, earliestStart, daysOff }
+          : plan,
+      ),
+    );
+  }, [
+    activePlanId,
+    daysOff,
+    earliestStart,
+    sectionChoices,
+    selected,
+    setSavedPlans,
+  ]);
 
   const importedBundle = useMemo(() => {
     if (!storedReady || !storedBundle) return null;
@@ -151,10 +232,10 @@ export default function RoutinePage() {
     () => ({
       earliestStart: earliestStart ? Number(earliestStart) : null,
       daysOff,
-      limit: optionLimit + 1,
-      sectionChoices: includeAlternatives ? {} : sectionChoices,
+      limit: 1,
+      sectionChoices,
     }),
-    [earliestStart, daysOff, includeAlternatives, optionLimit, sectionChoices],
+    [earliestStart, daysOff, sectionChoices],
   );
 
   const routines = useMemo(
@@ -162,26 +243,8 @@ export default function RoutinePage() {
     [allSections, activeSelected, prefs],
   );
 
-  const hasMoreOptions = routines.length > optionLimit;
-  const visibleRoutines = routines.slice(0, optionLimit);
-  const canAddOption = includeAlternatives
-    ? hasMoreOptions
-    : generateRoutines(allSections, activeSelected, {
-        ...prefs,
-        sectionChoices: {},
-        limit: 2,
-      }).length > 1;
-  const activeIndex = Math.min(
-    routineIndex,
-    Math.max(0, visibleRoutines.length - 1),
-  );
-  const activeRoutine = visibleRoutines[activeIndex];
-  const activePlanKey = activeRoutine
-    ? getCoursePlanKey(activeRoutine)
-    : "";
-  const activePlanName = activeRoutine
-    ? storedPlanNames[activePlanKey]?.trim() || `Option ${activeIndex + 1}`
-    : "";
+  const activeRoutine = routines[0];
+  const activePlanName = activePlan?.name ?? "";
   const visibleCatalog = useMemo(() => {
     const query = courseSearch.trim().toLowerCase();
     if (!query) return catalog;
@@ -227,6 +290,15 @@ export default function RoutinePage() {
     [catalog, activeSelected, prefs, sectionChoices],
   );
 
+  function removeCourseFromPlan(courseId: string) {
+    setSelected((current) => current.filter((id) => id !== courseId));
+    setSectionChoices((current) => {
+      const next = { ...current };
+      delete next[courseId];
+      return next;
+    });
+  }
+
   function toggleSectionChoice(courseId: string, sectionId: string) {
     const currentChoice = sectionChoices[courseId];
     const courseIsSelected = activeSelected.includes(courseId);
@@ -234,7 +306,6 @@ export default function RoutinePage() {
       (section) => section.courseId === courseId && section.id === currentChoice,
     );
     if (courseIsSelected && currentChoice === sectionId) {
-      setIncludeAlternatives(false);
       setSelected((current) => current.filter((id) => id !== courseId));
       setSectionChoices((current) => {
         const next = { ...current };
@@ -266,8 +337,6 @@ export default function RoutinePage() {
         return;
       }
 
-      setIncludeAlternatives(false);
-      setOptionLimit(1);
       setSelected((current) =>
         current.includes(courseId) ? current : [...current, courseId],
       );
@@ -276,7 +345,6 @@ export default function RoutinePage() {
         [courseId]: sectionId,
       }));
     }
-    setRoutineIndex(0);
   }
 
   function toggleDayOff(code: string) {
@@ -285,7 +353,6 @@ export default function RoutinePage() {
         ? current.filter((day) => day !== code)
         : [...current, code],
     );
-    setRoutineIndex(0);
   }
 
   function resetPreferences() {
@@ -293,55 +360,89 @@ export default function RoutinePage() {
     setEarliestStart("");
     setDaysOff([]);
     setSectionChoices({});
-    setRoutineIndex(0);
-    setOptionLimit(1);
-    setIncludeAlternatives(false);
     setCourseSearch("");
   }
 
-  function addPlanOption() {
-    if (!canAddOption || visibleRoutines.length >= 100) return;
-    if (!includeAlternatives) {
-      setIncludeAlternatives(true);
+  function createPlan() {
+    let index = 1;
+    while (savedPlans.some((plan) => plan.name === `Plan ${index}`)) index += 1;
+    const plan: SavedRoutinePlan = {
+      id: `plan-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      name: `Plan ${index}`,
+      selected: [],
+      sectionChoices: {},
+      earliestStart: "",
+      daysOff: [],
+    };
+    setSavedPlans((current) => [...current, plan]);
+    setActivePlanId(plan.id);
+    setSelected([]);
+    setSectionChoices({});
+    setEarliestStart("");
+    setDaysOff([]);
+  }
+
+  function selectPlan(plan: SavedRoutinePlan) {
+    setActivePlanId(plan.id);
+    setSelected(plan.selected);
+    setSectionChoices(plan.sectionChoices);
+    setEarliestStart(plan.earliestStart);
+    setDaysOff(plan.daysOff);
+  }
+
+  function deletePlan(planId: string) {
+    const remaining = savedPlans.filter((plan) => plan.id !== planId);
+    setSavedPlans(remaining);
+    if (planId !== activePlanId) return;
+    const next = remaining[0];
+    if (next) {
+      selectPlan(next);
+    } else {
+      setActivePlanId("");
+      setSelected([]);
       setSectionChoices({});
-      setOptionLimit(2);
-      setRoutineIndex(1);
-      return;
+      setEarliestStart("");
+      setDaysOff([]);
     }
-    setRoutineIndex(visibleRoutines.length);
-    setOptionLimit((current) => Math.min(current + 1, 100));
   }
 
-  function getPlanName(routine: Section[], index: number) {
-    return (
-      storedPlanNames[getCoursePlanKey(routine)]?.trim() || `Option ${index + 1}`
+  function renameActivePlan(name: string) {
+    if (!activePlanId) return;
+    setSavedPlans((current) =>
+      current.map((plan) =>
+        plan.id === activePlanId ? { ...plan, name } : plan,
+      ),
     );
   }
 
-  function downloadActivePlan(format: "csv" | "svg") {
+  async function downloadActivePlan(format: "csv" | "jpeg") {
     if (!activeRoutine) return;
-    const name = activePlanName || `Option ${activeIndex + 1}`;
+    const name = activePlanName || "Course plan";
     const createdAt = new Date().toLocaleString();
-    const contents =
-      format === "csv"
-        ? buildCoursePlanCsv(name, activeRoutine, createdAt)
-        : buildCoursePlanSvg(name, activeRoutine, createdAt);
-    const blob = new Blob(
-      [contents],
-      {
-        type:
-          format === "csv"
-            ? "text/csv;charset=utf-8"
-            : "image/svg+xml;charset=utf-8",
-      },
-    );
+    let blob: Blob;
+    let ext: string;
+
+    if (format === "csv") {
+      const contents = buildCoursePlanCsv(name, activeRoutine, createdAt);
+      blob = new Blob([contents], { type: "text/csv;charset=utf-8" });
+      ext = "csv";
+    } else {
+      try {
+        blob = await renderCoursePlanJpeg(name, activeRoutine, createdAt);
+      } catch {
+        window.alert("Could not export the course plan image. Try Download CSV instead.");
+        return;
+      }
+      ext = "jpg";
+    }
+
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     const safeName =
       name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") ||
-      `option-${activeIndex + 1}`;
+      "course-plan";
     link.href = url;
-    link.download = `iub-genex-${safeName}.${format}`;
+    link.download = `iub-genex-${safeName}.${ext}`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -455,12 +556,12 @@ export default function RoutinePage() {
                   >
                     <div
                       className={cn(
-                        "flex items-start gap-3 p-3",
+                        "flex items-center gap-3 p-3",
                         active && "bg-brand-soft",
                       )}
                     >
                       <div className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex flex-wrap items-center gap-1.5">
                           <span className="font-mono text-[11px] font-bold text-brand">
                             {course.courseId}
                           </span>
@@ -470,21 +571,26 @@ export default function RoutinePage() {
                             </span>
                           )}
                         </span>
-                        <span className="mt-0.5 block truncate text-sm font-medium text-ink">
-                          {course.courseName}
+                        <span className="ml-1 inline truncate text-sm font-medium text-ink">
+                          ({course.courseName})
                         </span>
-                        <span className="mt-0.5 block text-[11px] text-muted">
+                        <span className="hidden text-[11px] text-muted">
                           {course.credit} cr · {openCount} of {totalOpen} open
                           section{totalOpen === 1 ? "" : "s"} fit filters
                         </span>
                       </div>
-                      {active && preferredSectionId && (
-                        <span className="badge badge-brand">
-                          {preferredSection
-                            ? `Section ${preferredSection.section}`
-                            : "Section unavailable"}
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <span className="text-xs font-semibold text-ink-2">
+                          {course.credit} cr
                         </span>
-                      )}
+                        {active && preferredSectionId && (
+                          <span className="badge badge-brand">
+                            {preferredSection
+                              ? `Section ${preferredSection.section}`
+                              : "Section unavailable"}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <details className="border-t border-line">
                       <summary className="cursor-pointer px-3 py-2 text-[11px] font-medium text-brand">
@@ -595,7 +701,6 @@ export default function RoutinePage() {
                 value={earliestStart}
                 onChange={(event) => {
                   setEarliestStart(event.target.value);
-                  setRoutineIndex(0);
                 }}
               >
                 {EARLIEST_OPTIONS.map((option) => (
@@ -641,6 +746,55 @@ export default function RoutinePage() {
 
         {/* Right results */}
         <div className="space-y-5">
+          <section className="card space-y-3 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-ink">Saved plans</h2>
+                <p className="mt-0.5 text-[11px] text-muted">
+                  Each plan keeps its own courses and preferences.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={createPlan}
+                className="btn btn-secondary px-3 py-2 text-xs"
+              >
+                <Plus className="h-3.5 w-3.5" /> New plan
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {savedPlans.map((plan) => (
+                <div
+                  key={plan.id}
+                  className={cn(
+                    "inline-flex items-center rounded-lg border transition",
+                    plan.id === activePlanId
+                      ? "border-brand bg-brand-soft text-brand"
+                      : "border-line bg-surface-2 text-ink-2",
+                  )}
+                >
+                  <button
+                    type="button"
+                    onClick={() => selectPlan(plan)}
+                    aria-pressed={plan.id === activePlanId}
+                    className="px-3 py-2 text-xs font-semibold"
+                  >
+                    {plan.name}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => deletePlan(plan.id)}
+                    aria-label={`Delete ${plan.name}`}
+                    title={`Delete ${plan.name}`}
+                    className="mr-1 grid h-7 w-7 place-items-center rounded-md text-muted hover:bg-surface hover:text-danger"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+
           {activeSelected.length === 0 && (
             <section className="card grid place-items-center p-12 text-center">
               <div>
@@ -653,7 +807,7 @@ export default function RoutinePage() {
                 <p className="mt-1 max-w-sm text-sm text-muted">
                   {catalog.length === 0
                     ? "Import your current offered sections from IRAS first."
-                    : "Select courses on the left to generate clash-free plan options instantly."}
+                    : "This plan is empty. Select courses on the left to build it."}
                 </p>
               </div>
             </section>
@@ -674,7 +828,7 @@ export default function RoutinePage() {
             </div>
           )}
 
-          {activeSelected.length > 0 && visibleRoutines.length === 0 && (
+          {activeSelected.length > 0 && !activeRoutine && (
             <section className="card p-8 text-center">
               <TriangleAlert className="mx-auto mb-3 h-8 w-8 text-warning" />
               <h2 className="text-base font-semibold text-ink">
@@ -698,8 +852,6 @@ export default function RoutinePage() {
                       {activePlanName}
                     </h2>
                     <p className="mt-1 text-xs text-muted">
-                      {visibleRoutines.length}{hasMoreOptions ? "+" : ""} clash-free option
-                      {visibleRoutines.length === 1 && !hasMoreOptions ? "" : "s"} found ·{" "}
                       {activeRoutine.length} section
                       {activeRoutine.length === 1 ? "" : "s"} ·{" "}
                       {selectedCredits} credits
@@ -717,40 +869,7 @@ export default function RoutinePage() {
                   </div>
                 </div>
 
-                <div className="space-y-3 border-b border-line px-5 py-3">
-                  <div>
-                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
-                        Plan options
-                      </p>
-                      <button
-                        type="button"
-                        onClick={addPlanOption}
-                        disabled={!hasMoreOptions || visibleRoutines.length >= 100}
-                        className="btn btn-secondary px-2.5 py-1.5 text-[10px] disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <Plus className="h-3.5 w-3.5" /> Add option
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {visibleRoutines.map((routine, index) => (
-                        <button
-                          key={getCoursePlanKey(routine)}
-                          type="button"
-                          onClick={() => setRoutineIndex(index)}
-                          aria-pressed={activeIndex === index}
-                          className={cn(
-                            "rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition",
-                            activeIndex === index
-                              ? "border-brand bg-brand-soft text-brand"
-                              : "border-line bg-surface-2 text-muted hover:text-ink",
-                          )}
-                        >
-                          {getPlanName(routine, index)}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                <div className="border-b border-line px-5 py-3">
                   <div className="flex flex-wrap items-end gap-3">
                     <label className="min-w-[200px] flex-1">
                       <span className="mb-1.5 block text-[11px] font-medium text-ink-2">
@@ -759,17 +878,8 @@ export default function RoutinePage() {
                       <input
                         type="text"
                         maxLength={40}
-                        value={
-                          storedPlanNames[activePlanKey] ??
-                          `Option ${activeIndex + 1}`
-                        }
-                        onChange={(event) => {
-                          const name = event.currentTarget.value;
-                          setStoredPlanNames((current) => ({
-                            ...current,
-                            [activePlanKey]: name,
-                          }));
-                        }}
+                        value={activePlan?.name ?? ""}
+                        onChange={(event) => renameActivePlan(event.currentTarget.value)}
                         className="input"
                         aria-label="Rename this course plan"
                       />
@@ -785,11 +895,11 @@ export default function RoutinePage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => downloadActivePlan("svg")}
+                        onClick={() => void downloadActivePlan("jpeg")}
                         className="btn btn-secondary"
                       >
                         <Download className="h-4 w-4" />
-                        Download image (SVG)
+                        Download image (JPEG)
                       </button>
                     </div>
                   </div>
@@ -815,35 +925,68 @@ export default function RoutinePage() {
                 )}
 
                 <div className="p-4 sm:p-5">
-                  <WeeklyGrid sections={activeRoutine} />
+                  <WeeklyGrid
+                    sections={activeRoutine}
+                    onRemoveSection={(section) =>
+                      removeCourseFromPlan(section.courseId)
+                    }
+                  />
                 </div>
 
                 <div className="border-t border-line p-5">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
                     Selected sections
                   </h3>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <div className="mt-3 space-y-2">
                     {activeRoutine.map((section) => (
                       <div
                         key={section.id}
-                        className="card-soft flex items-start gap-3 p-3"
+                        className="rounded-xl border border-line bg-surface-2/60 p-3 sm:p-4"
                       >
-                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-soft font-mono text-[10px] font-bold text-brand">
-                          {section.section}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-semibold text-ink">
-                            {section.courseId} · {section.courseName}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-muted">
-                            {formatTimeLabel(section.time)} ·{" "}
-                            {section.faculty}
-                          </p>
-                          <p className="mt-0.5 text-[10px] text-muted">
-                            {section.kind} · {section.credit} cr ·{" "}
-                            {section.seats} seat
-                            {section.seats === 1 ? "" : "s"} left
-                          </p>
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
+                            <span className="font-mono text-sm font-bold text-brand">
+                              {section.courseId}
+                            </span>
+                            <span className="rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-medium text-ink-2">
+                              Section {section.section}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeCourseFromPlan(section.courseId)}
+                            aria-label={`Remove ${section.courseId} from plan`}
+                            title={`Remove ${section.courseId}`}
+                            className="btn btn-ghost h-8 w-8 shrink-0 p-0 text-muted hover:text-danger"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+                        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                          <div className="rounded-lg bg-surface px-3 py-2">
+                            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                              Days and time
+                            </p>
+                            <p className="mt-1 text-xs font-medium text-ink-2">
+                              {formatTimeLabel(section.time)}
+                            </p>
+                          </div>
+                          <div className="rounded-lg bg-surface px-3 py-2">
+                            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                              Credits
+                            </p>
+                            <p className="mt-1 text-xs font-medium text-ink-2">
+                              {section.credit} credits
+                            </p>
+                          </div>
+                          <div className="min-w-0 rounded-lg bg-surface px-3 py-2">
+                            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                              Faculty
+                            </p>
+                            <p className="mt-1 truncate text-xs font-medium text-ink-2">
+                              {section.faculty || "To be announced"}
+                            </p>
+                          </div>
                         </div>
                       </div>
                     ))}

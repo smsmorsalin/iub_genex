@@ -225,5 +225,12 @@ export function computeUniqueCourses(records: CourseRecord[]): number {
 }
 
 export function computeWithdrawals(records: CourseRecord[]): number {
-  return records.filter((record) => record.grade === "W").length;
+  const latestByCourse = new Map<string, CourseRecord>();
+  for (const record of sortRecordsChronologically(records)) {
+    const key = normalizeCourseCode(record.code);
+    if (key) latestByCourse.set(key, record);
+  }
+  return Array.from(latestByCourse.values()).filter(
+    (record) => record.grade === "W",
+  ).length;
 }

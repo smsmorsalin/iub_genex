@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   BookOpen,
@@ -28,12 +28,14 @@ import {
 import {
   buildIrasAttendanceCandidates,
   listIrasAttendanceSemesters,
+  mergeIrasAttendance,
   parseIrasBridgeBundle,
   replaceIrasAttendance,
   type IrasBridgeBundle,
 } from "@/lib/iras";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
 import { GRADE_VALUES, type GradeValue } from "@/lib/grades";
+import { OWNER_NAME, OWNER_STUDENT_ID } from "@/lib/site";
 
 const GRADE_SET = new Set<string>(GRADE_VALUES);
 const SEASON_ORDER = ["Spring", "Summer", "Autumn", "Fall", "Winter"];
@@ -100,7 +102,7 @@ export default function AttendancePage() {
     STORAGE_KEYS.attendance,
     DEFAULT_ATTENDANCE,
   );
-  const records = Array.isArray(storedRecords)
+  const savedRecords = Array.isArray(storedRecords)
     ? storedRecords
     : DEFAULT_ATTENDANCE;
 
@@ -130,16 +132,16 @@ export default function AttendancePage() {
   );
 
   const loadedSemester = useMemo(() => {
-    if (records.length === 0) return "";
+    if (savedRecords.length === 0) return "";
     const semesters = new Set<string>();
-    for (const record of records) {
+    for (const record of savedRecords) {
       const value = record.semester?.trim();
       if (value) semesters.add(value);
     }
     if (semesters.size === 1) return Array.from(semesters)[0];
     if (semesters.size > 1) return "Multiple semesters";
     return semesterOptions[0]?.semester || "Self-recorded";
-  }, [records, semesterOptions]);
+  }, [savedRecords, semesterOptions]);
 
   const loadedParts = splitSemester(loadedSemester);
 
@@ -152,6 +154,20 @@ export default function AttendancePage() {
         ? loadedSemester
         : (semesterOptions[0]?.semester ?? "");
   const activeParts = splitSemester(activeSelection);
+
+  const records = savedRecords;
+
+  useEffect(() => {
+    if (!ready || !bundleReady || !irasBundle || !activeSelection) return;
+    const built = buildIrasAttendanceCandidates(irasBundle, activeSelection);
+    if (built.candidates.length === 0) return;
+    setRecords((current) =>
+      mergeIrasAttendance(
+        Array.isArray(current) ? current : DEFAULT_ATTENDANCE,
+        built.candidates,
+      ).records,
+    );
+  }, [activeSelection, bundleReady, irasBundle, ready, setRecords]);
 
   const hasStructuredSemesters =
     semesterOptions.length > 0 &&
@@ -325,7 +341,7 @@ export default function AttendancePage() {
                 Name
               </dt>
               <dd className="mt-0.5 break-words font-medium text-ink">
-                {profile?.studentName || "—"}
+                {profile?.studentName || OWNER_NAME}
               </dd>
             </div>
             <div>
@@ -333,7 +349,7 @@ export default function AttendancePage() {
                 Student ID
               </dt>
               <dd className="mt-0.5 break-words font-mono font-semibold text-ink">
-                {profile?.studentId || "—"}
+                {profile?.studentId || OWNER_STUDENT_ID}
               </dd>
             </div>
             <div>

@@ -84,6 +84,50 @@ export default function AdvicePage() {
         </div>
       </div>
 
+      <section className="card mb-5 p-6 sm:p-7">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="eyebrow">Best-case retake estimate</p>
+            <h2 className="mt-0.5 text-base font-semibold tracking-tight text-ink">
+              Potential CGPA improvement
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              Assumes an A in every eligible mandatory and improvement retake.
+            </p>
+          </div>
+          <span className="badge badge-brand">
+            {advice.projection.retakesAssumed} retake
+            {advice.projection.retakesAssumed === 1 ? "" : "s"} included
+          </span>
+        </div>
+        <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
+          <div className="card-soft min-w-0 px-4 py-3">
+            <p className="break-words text-[9px] font-semibold uppercase tracking-wide text-muted sm:text-[10px]">
+              Current CGPA
+            </p>
+            <p className="mt-1 text-base font-bold text-ink sm:text-xl">
+              {advice.projection.currentCgpa.toFixed(2)}
+            </p>
+          </div>
+          <div className="card-soft min-w-0 px-4 py-3">
+            <p className="break-words text-[9px] font-semibold uppercase tracking-wide text-muted sm:text-[10px]">
+              Max CGPA
+            </p>
+            <p className="mt-1 text-base font-bold text-brand sm:text-xl">
+              {advice.projection.maxCgpa.toFixed(2)}
+            </p>
+          </div>
+          <div className="card-soft min-w-0 px-4 py-3">
+            <p className="break-words text-[9px] font-semibold uppercase tracking-wide text-muted sm:text-[10px]">
+              Max gain
+            </p>
+            <p className="mt-1 text-base font-bold text-success sm:text-xl">
+              {formatGain(advice.projection.maxGain)}
+            </p>
+          </div>
+        </div>
+      </section>
+
       {total === 0 ? (
         <div className="card grid place-items-center p-10 text-center">
           <div>

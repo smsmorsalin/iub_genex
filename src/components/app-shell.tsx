@@ -22,9 +22,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { OWNER_PORTFOLIO_URL } from "@/lib/site";
+import { OWNER_NAME, OWNER_PORTFOLIO_URL, OWNER_STUDENT_ID } from "@/lib/site";
 import { IrasOnboarding } from "@/components/iras-onboarding";
 import { ThemeCycleButton, ThemeProvider } from "@/components/theme";
+import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
+import type { IrasBridgeBundle } from "@/lib/iras";
 
 type NavItem = {
   href: string;
@@ -38,7 +40,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/grades", label: "My Grades", icon: GraduationCap },
   { href: "/advice", label: "Advice", icon: Sparkles },
   { href: "/routine", label: "Course Planning", icon: CalendarDays },
-  { href: "/cgpa", label: "CGPA", icon: Calculator },
+  { href: "/cgpa", label: "CGPA calculator", icon: Calculator },
   { href: "/attendance", label: "Attendance", icon: ClipboardCheck },
   { href: "/faculty", label: "Faculty", icon: Users, soon: true },
   { href: "/advisor", label: "Advisor", icon: UserRound, soon: true },
@@ -193,6 +195,12 @@ function Sidebar({
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [storedBundle] = useStoredState<IrasBridgeBundle | null>(
+    STORAGE_KEYS.irasBundle,
+    null,
+  );
+  const studentName = storedBundle?.profile?.studentName.trim() || OWNER_NAME;
+  const studentId = storedBundle?.profile?.studentId.trim() || OWNER_STUDENT_ID;
 
   return (
     <ThemeProvider>
@@ -249,6 +257,17 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <div className="lg:pl-[272px]">
           <main className="print-reset mx-auto w-full max-w-6xl px-4 pb-10 pt-5 sm:px-6 lg:px-10 lg:pt-10">
+            <div className="no-print mb-5">
+              <div className="inline-flex max-w-full items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 py-2 text-xs">
+                <UserRound className="h-4 w-4 shrink-0 text-brand" />
+                <span className="truncate font-semibold text-ink">
+                  {studentName}
+                </span>
+                <span className="shrink-0 font-mono text-muted">
+                  ({studentId})
+                </span>
+              </div>
+            </div>
             {children}
             <footer className="no-print mt-14 flex flex-col gap-2 border-t border-line pt-6 text-[11px] leading-5 text-muted sm:flex-row sm:items-center sm:justify-between">
               <p>

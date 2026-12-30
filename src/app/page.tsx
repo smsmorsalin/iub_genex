@@ -354,7 +354,7 @@ export default function HomePage() {
           value={hasGrades ? String(withdrawals) : "—"}
           hint={
             hasGrades
-              ? `${retakeCourses} retaken course${retakeCourses === 1 ? "" : "s"} recorded`
+              ? "Withdrawals without a later attempt"
               : "No grade records saved"
           }
           iconClass="bg-surface-3 text-ink-2"

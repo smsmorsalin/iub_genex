@@ -1,4 +1,4 @@
-import { parseTime, type Section } from "./routine";
+import { formatSlotTime, getSlotTicks, parseTime, type Section } from "./routine";
 
 export function getCoursePlanKey(sections: readonly Section[]): string {
   return sections
@@ -87,14 +87,6 @@ function svgColorFor(courseId: string): string {
   return PLAN_COLORS[hash % PLAN_COLORS.length];
 }
 
-function svgTimeLabel(minutes: number): string {
-  const hour24 = Math.floor(minutes / 60) % 24;
-  const minute = minutes % 60;
-  const suffix = hour24 >= 12 ? "PM" : "AM";
-  const hour12 = hour24 % 12 || 12;
-  return `${hour12}:${String(minute).padStart(2, "0")} ${suffix}`;
-}
-
 export function buildCoursePlanSvg(
   name: string,
   sections: readonly Section[],
@@ -105,24 +97,18 @@ export function buildCoursePlanSvg(
     return time ? [{ section, time }] : [];
   });
   const unknown = sections.filter((section) => parseTime(section.time) === null);
-  const startHour = parsed.length
-    ? Math.floor(Math.min(...parsed.map(({ time }) => time.start)) / 60)
-    : 8;
-  const endHour = parsed.length
-    ? Math.max(
-        startHour + 1,
-        Math.ceil(Math.max(...parsed.map(({ time }) => time.end)) / 60),
-      )
-    : 18;
+  const { startMinute, endMinute, ticks } = getSlotTicks(sections);
 
   const width = 960;
-  const left = 72;
+  const left = 78;
   const top = 120;
-  const rowHeight = 58;
+  const slotHeight = 76;
   const dayWidth = (width - left - 24) / PLAN_DAYS.length;
-  const gridHeight = (endHour - startHour) * rowHeight;
+  const gridHeight = ((endMinute - startMinute) / 100) * slotHeight;
   const unknownHeight = unknown.length > 0 ? 30 + unknown.length * 22 : 0;
-  const height = top + gridHeight + unknownHeight + 36;
+  const sectionsTop = top + gridHeight + unknownHeight + 62;
+  const sectionLineHeight = 25;
+  const height = sectionsTop + 30 + sections.length * sectionLineHeight + 24;
   const lines: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
     `<rect width="${width}" height="${height}" fill="#ffffff"/>`,
@@ -137,14 +123,13 @@ export function buildCoursePlanSvg(
     );
   });
 
-  for (let hour = 0; hour <= endHour - startHour; hour += 1) {
-    const y = top + hour * rowHeight;
-    const labelHour = startHour + hour;
+  ticks.forEach((minute) => {
+    const y = top + ((minute - startMinute) / 100) * slotHeight;
     lines.push(
       `<line x1="${left}" y1="${y}" x2="${width - 24}" y2="${y}" stroke="#d1d5db" stroke-dasharray="3 4"/>`,
-      `<text x="${left - 10}" y="${y + 4}" text-anchor="end" fill="#6b7280" font-family="Arial, sans-serif" font-size="10">${svgTimeLabel(labelHour * 60)}</text>`,
+      `<text x="${left - 10}" y="${y + 4}" text-anchor="end" fill="#6b7280" font-family="Arial, sans-serif" font-size="10">${formatSlotTime(minute)}</text>`,
     );
-  }
+  });
 
   PLAN_DAYS.forEach((day, dayIndex) => {
     const x = left + dayIndex * dayWidth;
@@ -163,15 +148,15 @@ export function buildCoursePlanSvg(
 
       const color = svgColorFor(section.courseId);
       const x = left + dayIndex * dayWidth + 4;
-      const y = top + ((time.start - startHour * 60) / 60) * rowHeight + 2;
+      const y = top + ((time.start - startMinute) / 100) * slotHeight + 2;
       const blockHeight = Math.max(
-        34,
-        ((time.end - time.start) / 60) * rowHeight - 4,
+        38,
+        ((time.end - time.start) / 100) * slotHeight - 4,
       );
       lines.push(
         `<rect x="${x}" y="${y}" width="${dayWidth - 8}" height="${blockHeight}" rx="7" fill="${color}" fill-opacity="0.15" stroke="${color}"/>`,
         `<text x="${x + 7}" y="${y + 16}" fill="#111827" font-family="Arial, sans-serif" font-size="10" font-weight="700">${escapeXml(section.courseId)}</text>`,
-        `<text x="${x + 7}" y="${y + 30}" fill="#374151" font-family="Arial, sans-serif" font-size="9">Sec ${section.section} · ${svgTimeLabel(time.start)}–${svgTimeLabel(time.end)}</text>`,
+        `<text x="${x + 7}" y="${y + 30}" fill="#374151" font-family="Arial, sans-serif" font-size="9">Sec ${section.section} · ${formatSlotTime(time.start)}–${formatSlotTime(time.end)}</text>`,
       );
     }
   }
@@ -188,6 +173,82 @@ export function buildCoursePlanSvg(
     );
   }
 
+  const headerY = top + gridHeight + unknownHeight + 32;
+  lines.push(
+    `<text x="24" y="${headerY}" fill="#111827" font-family="Arial, sans-serif" font-size="14" font-weight="700">Selected sections</text>`,
+    `<text x="24" y="${sectionsTop}" fill="#6b7280" font-family="Arial, sans-serif" font-size="10" font-weight="700">COURSE</text>`,
+    `<text x="225" y="${sectionsTop}" fill="#6b7280" font-family="Arial, sans-serif" font-size="10" font-weight="700">SECTION</text>`,
+    `<text x="330" y="${sectionsTop}" fill="#6b7280" font-family="Arial, sans-serif" font-size="10" font-weight="700">TIME</text>`,
+    `<text x="555" y="${sectionsTop}" fill="#6b7280" font-family="Arial, sans-serif" font-size="10" font-weight="700">CREDITS</text>`,
+    `<text x="660" y="${sectionsTop}" fill="#6b7280" font-family="Arial, sans-serif" font-size="10" font-weight="700">FACULTY</text>`,
+  );
+
+  sections.forEach((section, index) => {
+    const y = sectionsTop + 20 + index * sectionLineHeight;
+    const time = parseTime(section.time);
+    const timeLabel = time
+      ? `${time.days
+          .map((code) => PLAN_DAYS.find((day) => day.code === code)?.label ?? code)
+          .join(", ")} · ${formatSlotTime(time.start)}–${formatSlotTime(time.end)}`
+      : "Time TBA";
+    lines.push(
+      `<line x1="24" y1="${y + 5}" x2="936" y2="${y + 5}" stroke="#e5e7eb"/>`,
+      `<text x="24" y="${y - 3}" fill="#111827" font-family="Arial, sans-serif" font-size="11" font-weight="700">${escapeXml(section.courseId)}</text>`,
+      `<text x="225" y="${y - 3}" fill="#374151" font-family="Arial, sans-serif" font-size="11">Sec ${escapeXml(String(section.section))}</text>`,
+      `<text x="330" y="${y - 3}" fill="#374151" font-family="Arial, sans-serif" font-size="11">${escapeXml(timeLabel)}</text>`,
+      `<text x="555" y="${y - 3}" fill="#374151" font-family="Arial, sans-serif" font-size="11">${escapeXml(String(section.credit))} cr</text>`,
+      `<text x="660" y="${y - 3}" fill="#374151" font-family="Arial, sans-serif" font-size="11">${escapeXml(section.faculty || "TBA")}</text>`,
+    );
+  });
+
   lines.push("</svg>");
   return lines.join("\n");
+}
+
+export async function renderCoursePlanJpeg(
+  name: string,
+  sections: readonly Section[],
+  createdAt: string,
+  scale = 2,
+): Promise<Blob> {
+  const svg = buildCoursePlanSvg(name, sections, createdAt);
+  const widthMatch = svg.match(/width="(\d+)"/);
+  const heightMatch = svg.match(/height="(\d+)"/);
+  const width = widthMatch ? Number(widthMatch[1]) : 960;
+  const height = heightMatch ? Number(heightMatch[1]) : 600;
+
+  const svgBlob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+  const svgUrl = URL.createObjectURL(svgBlob);
+
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("Could not render course plan image."));
+      img.src = svgUrl;
+    });
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Canvas context unavailable.");
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.scale(scale, scale);
+    context.drawImage(image, 0, 0, width, height);
+
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error("Could not encode JPEG image."));
+        },
+        "image/jpeg",
+        0.92,
+      );
+    });
+  } finally {
+    URL.revokeObjectURL(svgUrl);
+  }
 }

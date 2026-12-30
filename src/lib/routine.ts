@@ -41,6 +41,51 @@ export function parseTime(slot: string): ParsedTime | null {
   return { days: [...new Set(days.split(""))], start, end };
 }
 
+export const IUB_SLOT_START = 8 * 60; // 8:00 AM
+export const IUB_SLOT_STEP = 100; // 90 min class + 10 min break (8:00, 9:40, 11:20, 1:00, ...)
+
+export function formatSlotTime(minutes: number): string {
+  const normalized = ((Math.round(minutes) % 1440) + 1440) % 1440;
+  const hour24 = Math.floor(normalized / 60);
+  const minute = normalized % 60;
+  const suffix = hour24 >= 12 ? "PM" : "AM";
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12}:${String(minute).padStart(2, "0")} ${suffix}`;
+}
+
+export function getSlotTicks(
+  sections: readonly Pick<Section, "time">[],
+): { startMinute: number; endMinute: number; ticks: number[] } {
+  const times = sections
+    .map((section) => parseTime(section.time))
+    .filter((time): time is ParsedTime => time !== null);
+
+  let minMinute = IUB_SLOT_START;
+  let maxMinute = IUB_SLOT_START + IUB_SLOT_STEP * 6; // 6:00 PM
+
+  if (times.length > 0) {
+    minMinute = Math.min(...times.map((time) => time.start));
+    maxMinute = Math.max(...times.map((time) => time.end));
+  }
+
+  const startOffset = Math.floor((minMinute - IUB_SLOT_START) / IUB_SLOT_STEP);
+  const endOffset = Math.max(
+    startOffset + 1,
+    Math.ceil((maxMinute - IUB_SLOT_START) / IUB_SLOT_STEP),
+  );
+
+  const ticks: number[] = [];
+  for (let step = startOffset; step <= endOffset; step += 1) {
+    ticks.push(IUB_SLOT_START + step * IUB_SLOT_STEP);
+  }
+
+  return {
+    startMinute: ticks[0],
+    endMinute: ticks[ticks.length - 1],
+    ticks,
+  };
+}
+
 export function getSectionHourBounds(
   sections: readonly Pick<Section, "time">[],
 ): { startHour: number; endHour: number } {

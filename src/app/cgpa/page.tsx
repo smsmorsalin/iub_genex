@@ -17,22 +17,26 @@ import { formatDateTime } from "@/lib/datetime";
 import {
   GRADE_POINTS,
   GRADE_VALUES,
-  LETTER_GRADES,
   calculateCgpa,
   computeCgpaFromRecords,
   computeGpaCredits,
   computeMissingCreditsCount,
   isLetterGrade,
+  getLatestAttempts,
+  normalizeCourseCode,
   type CgpaRow,
   type CourseRecord,
   type GradeValue,
 } from "@/lib/grades";
 import {
+  buildIrasCurrentCourseCandidates,
   buildIrasGradeCandidates,
   parseIrasBridgeBundle,
   type IrasBridgeBundle,
 } from "@/lib/iras";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
+
+type CalculatorRow = Omit<CgpaRow, "grade"> & { grade: GradeValue | "" };
 
 function effectiveCredits(rows: CgpaRow[], prevCredits: number) {
   let credits = prevCredits;
@@ -46,7 +50,7 @@ function effectiveCredits(rows: CgpaRow[], prevCredits: number) {
 }
 
 export default function CgpaPage() {
-  const [rows, setRows, rowsReady] = useStoredState<CgpaRow[]>(
+  const [rows, setRows, rowsReady] = useStoredState<CalculatorRow[]>(
     STORAGE_KEYS.calc,
     [],
   );
@@ -66,9 +70,30 @@ export default function CgpaPage() {
   const [prevCgpa, setPrevCgpa] = useState("");
   const [prevCredits, setPrevCredits] = useState("");
   const [loadedFromGrades, setLoadedFromGrades] = useState(false);
+  const [currentCoursesNotice, setCurrentCoursesNotice] = useState("");
 
   const safeRows = Array.isArray(rows) ? rows : [];
-  const courses = Array.isArray(storedCourses) ? storedCourses : [];
+  const courses = useMemo(
+    () => (Array.isArray(storedCourses) ? storedCourses : []),
+    [storedCourses],
+  );
+  const latestAttempts = useMemo(
+    () =>
+      new Map(
+        getLatestAttempts(courses).map((attempt) => [
+          normalizeCourseCode(attempt.code),
+          attempt,
+        ]),
+      ),
+    [courses],
+  );
+  const currentCourseSnapshot = useMemo(() => {
+    if (!bundleReady || !storedBundle) return { candidates: [], semester: "" };
+    const parsed = parseIrasBridgeBundle(storedBundle);
+    return parsed.ok
+      ? buildIrasCurrentCourseCandidates(parsed.bundle)
+      : { candidates: [], semester: "" };
+  }, [bundleReady, storedBundle]);
 
   useEffect(() => {
     if (!rowsReady || !Array.isArray(rows)) return;
@@ -92,16 +117,45 @@ export default function CgpaPage() {
 
   const prevCgpaNum = Math.min(4, Math.max(0, Number(prevCgpa) || 0));
   const prevCreditsNum = Math.max(0, Number(prevCredits) || 0);
-  const result = calculateCgpa(safeRows, {
+  const calculationRows: CgpaRow[] = safeRows
+    .filter(
+      (row): row is CalculatorRow & { grade: GradeValue } =>
+        isLetterGrade(row.grade) || row.grade === "W" || row.grade === "I",
+    )
+    .map((row) => {
+      const previousGrade = previousCourseGrade(row.label ?? "");
+      return {
+        ...row,
+        grade: row.grade as GradeValue,
+        oldGrade:
+          previousGrade &&
+          previousGrade !== "A" &&
+          row.oldGrade === previousGrade
+            ? row.oldGrade
+            : "",
+      };
+    });
+  const result = calculateCgpa(calculationRows, {
     cgpa: prevCgpaNum,
     credits: prevCreditsNum,
   });
-  const totalCredits = effectiveCredits(safeRows, prevCreditsNum);
+  const totalCredits = effectiveCredits(calculationRows, prevCreditsNum);
   const delta = prevCreditsNum > 0 ? result - prevCgpaNum : null;
 
   const myCgpa = computeCgpaFromRecords(courses);
   const myCredits = computeGpaCredits(courses);
   const myMissingCredits = computeMissingCreditsCount(courses);
+
+  function previousCourseAttempt(courseCode: string) {
+    return latestAttempts.get(normalizeCourseCode(courseCode));
+  }
+
+  function previousCourseGrade(courseCode: string): GradeValue | null {
+    const attempt = previousCourseAttempt(courseCode);
+    return attempt?.graded && isLetterGrade(attempt.record.grade)
+      ? attempt.record.grade
+      : null;
+  }
 
   const irasSnapshot = useMemo(() => {
     if (!bundleReady || !storedBundle) return null;
@@ -133,7 +187,7 @@ export default function CgpaPage() {
     };
   }, [bundleReady, importedAt, storedBundle]);
 
-  function updateRow(id: string, patch: Partial<CgpaRow>) {
+  function updateRow(id: string, patch: Partial<CalculatorRow>) {
     setRows((current) =>
       (Array.isArray(current) ? current : []).map((row) =>
         row.id === id ? { ...row, ...patch } : row,
@@ -141,12 +195,132 @@ export default function CgpaPage() {
     );
   }
 
+  function updateCourseId(rowId: string, courseCode: string) {
+    const attempt = previousCourseAttempt(courseCode);
+    const previousGrade =
+      attempt?.graded && isLetterGrade(attempt.record.grade)
+        ? attempt.record.grade
+        : null;
+
+    if (previousGrade && previousGrade !== "A" && attempt) {
+      const credits = Number(attempt.record.credits);
+      updateRow(rowId, {
+        label: courseCode,
+        credits: Number.isFinite(credits) && credits > 0 ? credits : 3,
+        grade: previousGrade,
+        oldGrade: previousGrade,
+      });
+      return;
+    }
+
+    updateRow(rowId, {
+      label: courseCode,
+      credits: 3,
+      grade: "",
+      oldGrade: "",
+    });
+    if (previousGrade === "A") {
+      window.alert(
+        `${courseCode.trim().toUpperCase()} already has an A grade in your saved transcript. Retaking a course with an A is not allowed in this calculator.`,
+      );
+    }
+  }
+
   function addRow() {
     const id = `calc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     setRows((current) => [
       ...(Array.isArray(current) ? current : []),
-      { id, label: "", credits: 3, grade: "A", oldGrade: "" },
+      { id, label: "", credits: 3, grade: "", oldGrade: "" },
     ]);
+  }
+
+  function loadCurrentCourses() {
+    if (!bundleReady || !storedBundle) {
+      setCurrentCoursesNotice(
+        "No saved IRAS import was found. Import your current registrations first, then load them here.",
+      );
+      return;
+    }
+
+    const existing = new Set(
+      safeRows
+        .map((row) => normalizeCourseCode(row.label ?? ""))
+        .filter(Boolean),
+    );
+    const additions: CalculatorRow[] = [];
+    let alreadyCounted = 0;
+    let alreadyListed = 0;
+
+    for (const candidate of currentCourseSnapshot.candidates) {
+      const code = candidate.courseId.trim();
+      const key = normalizeCourseCode(code);
+      if (!key) continue;
+
+      const currentSemesterRecord = courses.some(
+        (course) =>
+          normalizeCourseCode(course.code) === key &&
+          course.semester.trim().toLowerCase() ===
+            candidate.semester.trim().toLowerCase() &&
+          isLetterGrade(course.grade),
+      );
+      if (currentSemesterRecord) {
+        alreadyCounted += 1;
+        continue;
+      }
+      if (existing.has(key)) {
+        alreadyListed += 1;
+        continue;
+      }
+      existing.add(key);
+
+      const attempt = previousCourseAttempt(code);
+      const savedGrade =
+        attempt?.graded && isLetterGrade(attempt.record.grade)
+          ? attempt.record.grade
+          : null;
+      const canRetake = savedGrade !== null && savedGrade !== "A";
+      const priorCredits = Number(attempt?.record.credits);
+      const candidateCredits = Number(candidate.credits);
+      const credits =
+        Number.isFinite(candidateCredits) && candidateCredits > 0
+          ? candidateCredits
+          : Number.isFinite(priorCredits) && priorCredits > 0
+            ? priorCredits
+            : 3;
+
+      additions.push({
+        id: `calc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        label: code,
+        credits,
+        grade: candidate.grade || (canRetake ? savedGrade : ""),
+        oldGrade: canRetake ? savedGrade : "",
+      });
+    }
+
+    if (additions.length > 0 || alreadyCounted > 0 || alreadyListed > 0) {
+      setRows((current) => [
+        ...(Array.isArray(current) ? current : []),
+        ...additions,
+      ]);
+      const details = [
+        additions.length
+          ? `Loaded ${additions.length} course${additions.length === 1 ? "" : "s"}${currentCourseSnapshot.semester ? ` from ${currentCourseSnapshot.semester}` : ""}`
+          : "No additional courses needed loading",
+        alreadyCounted
+          ? `${alreadyCounted} already-graded course${alreadyCounted === 1 ? " is" : "s are"} included in your saved CGPA`
+          : "",
+        alreadyListed
+          ? `${alreadyListed} course${alreadyListed === 1 ? " is" : "s are"} already listed below`
+          : "",
+      ].filter(Boolean);
+      setCurrentCoursesNotice(`${details.join("; ")}. Enter a course ID below to model a retake.`);
+    } else {
+      setCurrentCoursesNotice(
+        currentCourseSnapshot.candidates.length
+          ? "All current courses are already listed."
+          : "No current courses were found in your saved IRAS import.",
+      );
+    }
   }
 
   function removeRow(id: string) {
@@ -256,14 +430,37 @@ export default function CgpaPage() {
                   New or current courses
                 </h2>
                 <p className="mt-0.5 text-xs text-muted">
-                  W and I are ignored. Use the retake field to replace an old
-                  grade.
+                  Choose a grade for each course. Retakes are available only
+                  when your saved transcript has a below-A grade for that ID.
+                </p>
+                <p className="mt-2 rounded-lg border border-brand/30 bg-brand-soft px-3 py-2 text-xs font-medium leading-5 text-brand">
+                  Courses already in your transcript are included in the saved
+                  CGPA; enter their ID below to model a retake.
                 </p>
               </div>
-              <span className="badge badge-brand">
-                {safeRows.length} row{safeRows.length === 1 ? "" : "s"}
-              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="btn btn-secondary min-h-8 px-3 py-1.5 text-xs"
+                  onClick={loadCurrentCourses}
+                  title="Load registered courses from your latest saved IRAS import; click for details if none are available"
+                >
+                  Load current courses
+                </button>
+                <span className="badge badge-brand">
+                  {safeRows.length} row{safeRows.length === 1 ? "" : "s"}
+                </span>
+              </div>
             </div>
+
+            {currentCoursesNotice && (
+              <p
+                className="mt-3 rounded-lg border border-brand/30 bg-brand-soft px-3 py-2 text-xs font-medium leading-5 text-brand"
+                role="status"
+              >
+                {currentCoursesNotice}
+              </p>
+            )}
 
             <div className="mt-4 hidden gap-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-muted sm:grid sm:grid-cols-[minmax(0,1.4fr)_84px_104px_124px_36px]">
               <span>Course</span>
@@ -283,18 +480,30 @@ export default function CgpaPage() {
                 </div>
               )}
 
-              {safeRows.map((row) => (
+              {safeRows.map((row) => {
+                const attempt = previousCourseAttempt(row.label ?? "");
+                const currentRegisteredGrade = currentCourseSnapshot.candidates.find(
+                  (candidate) =>
+                    normalizeCourseCode(candidate.courseId) ===
+                    normalizeCourseCode(row.label ?? ""),
+                )?.grade;
+                const savedGrade =
+                  attempt?.graded && isLetterGrade(attempt.record.grade)
+                    ? attempt.record.grade
+                    : null;
+                const hasSavedA = savedGrade === "A";
+                return (
                 <div
                   key={row.id}
-                  className="grid gap-2 rounded-xl border border-line bg-surface-2 p-3 sm:grid-cols-[minmax(0,1.4fr)_84px_104px_124px_36px] sm:items-center sm:bg-transparent sm:p-1"
+                  className="grid gap-2 rounded-xl border border-line bg-surface-2 p-3 sm:grid-cols-[minmax(0,1.4fr)_84px_104px_124px_36px] sm:items-start sm:bg-transparent sm:p-1"
                 >
                   <input
                     className="input"
-                    aria-label="Course name"
-                    placeholder="Course name (optional)"
+                    aria-label="Course ID"
+                    placeholder="Course ID (e.g. CSE100)"
                     value={row.label ?? ""}
                     onChange={(event) =>
-                      updateRow(row.id, { label: event.target.value })
+                      updateCourseId(row.id, event.target.value)
                     }
                   />
                   <input
@@ -315,36 +524,40 @@ export default function CgpaPage() {
                   <select
                     className="input"
                     aria-label="Course grade"
+                    disabled={hasSavedA}
                     value={row.grade}
                     onChange={(event) =>
                       updateRow(row.id, {
-                        grade: event.target.value as GradeValue,
+                        grade: event.target.value as GradeValue | "",
                       })
                     }
                   >
+                    <option value="">Select grade</option>
                     {GRADE_VALUES.map((grade) => (
                       <option key={grade} value={grade}>
                         {grade}
                       </option>
                     ))}
                   </select>
-                  <select
-                    className="input"
+                  <div
+                    className="input flex min-h-10 items-center justify-center text-center text-xs text-ink-2"
                     aria-label="Retake of old grade"
-                    value={row.oldGrade ?? ""}
-                    onChange={(event) =>
-                      updateRow(row.id, {
-                        oldGrade: event.target.value as GradeValue | "",
-                      })
+                    title={
+                      savedGrade && savedGrade !== "A"
+                        ? `Replacing saved grade ${savedGrade}`
+                        : hasSavedA
+                          ? "Retakes are unavailable because the saved grade is A"
+                          : "No saved grade for this course ID"
                     }
                   >
-                    <option value="">New course</option>
-                    {LETTER_GRADES.map((grade) => (
-                      <option key={grade} value={grade}>
-                        Was {grade}
-                      </option>
-                    ))}
-                  </select>
+                    {hasSavedA ? (
+                      "Not allowed"
+                    ) : savedGrade ? (
+                      `Retake ${savedGrade}`
+                    ) : (
+                      "New course"
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={() => removeRow(row.id)}
@@ -353,8 +566,28 @@ export default function CgpaPage() {
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
+                  {row.label && (
+                    <p
+                      className={`col-span-full px-1 text-[10px] leading-4 ${
+                        savedGrade && savedGrade !== "A"
+                          ? "text-success"
+                          : hasSavedA
+                            ? "text-warning"
+                            : "text-muted"
+                      }`}
+                    >
+                      {savedGrade && savedGrade !== "A" && attempt
+                        ? `Retakable course · ${attempt.record.title ? `${attempt.record.title} · ` : ""}saved ${savedGrade} · ${attempt.record.credits} credits loaded.`
+                        : hasSavedA
+                          ? "Saved grade A · retake unavailable."
+                          : currentRegisteredGrade
+                            ? `Current semester grade ${currentRegisteredGrade} loaded from IRAS.`
+                          : "New course · choose a grade and credits; retake unavailable."}
+                    </p>
+                  )}
                 </div>
-              ))}
+                );
+              })}
             </div>
 
             <button

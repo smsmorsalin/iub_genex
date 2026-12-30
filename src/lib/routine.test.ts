@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   backupSectionsFor,
   clashes,
+  formatSlotTime,
   generateRoutines,
   getSectionHourBounds,
+  getSlotTicks,
   hasUnknownTimes,
   parseTime,
   passesPrefs,
@@ -37,6 +39,23 @@ describe("parseTime", () => {
     expect(parseTime("TBA")).toBeNull();
     expect(parseTime("MW: 11:10-09:40")).toBeNull();
     expect(parseTime("ST: 8:00-9:30")).toBeNull();
+  });
+});
+
+describe("IUB slot ticks", () => {
+  it("uses 100-minute periods starting at 8:00 AM", () => {
+    const { startMinute, endMinute, ticks } = getSlotTicks([
+      sample({ time: "ST: 08:00-09:30" }),
+      sample({ time: "MW: 11:20-12:50" }),
+    ]);
+    expect(startMinute).toBe(480);
+    expect(endMinute).toBe(780);
+    expect(ticks.map(formatSlotTime)).toEqual([
+      "8:00 AM",
+      "9:40 AM",
+      "11:20 AM",
+      "1:00 PM",
+    ]);
   });
 });
 

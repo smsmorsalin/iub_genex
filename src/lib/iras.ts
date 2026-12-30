@@ -657,14 +657,18 @@ export function mergeIrasAttendance(
   const records = existing.map((record) => ({ ...record }));
   const indexByCode = new Map<string, number>();
   records.forEach((record, index) => {
-    indexByCode.set(record.code.trim().toUpperCase(), index);
+    indexByCode.set(normalizeCourseCode(record.code), index);
   });
 
   let added = 0;
   let updated = 0;
 
   for (const candidate of candidates) {
-    const key = candidate.courseId.trim().toUpperCase();
+    const key = normalizeCourseCode(candidate.courseId);
+    const idPart = candidate.courseId
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, "-");
     const existingIndex = indexByCode.get(key);
     if (existingIndex !== undefined) {
       const current = records[existingIndex];
@@ -681,7 +685,6 @@ export function mergeIrasAttendance(
       continue;
     }
 
-    const idPart = key.replace(/[^A-Z0-9]+/g, "-");
     records.push({
       id: `iras-att-${idPart}`,
       code: candidate.courseId,
@@ -731,6 +734,90 @@ export type IrasGradeBuildResult = {
   missingCredits: number;
   missingTitles: number;
 };
+
+export type IrasCurrentCourseCandidate = {
+  courseId: string;
+  title: string;
+  credits: number;
+  grade: GradeValue | "";
+  semester: string;
+};
+
+/**
+ * Builds course rows from every registration in the newest semester, including
+ * rows whose grades have already posted. The CGPA page decides whether a posted
+ * grade is already represented in the saved transcript or needs adding.
+ */
+export function buildIrasCurrentCourseCandidates(
+  bundle: IrasBridgeBundle,
+): { candidates: IrasCurrentCourseCandidate[]; semester: string } {
+  if (bundle.registeredCourses.length === 0) {
+    return { candidates: [], semester: "" };
+  }
+
+  let latestKey = semesterSortKey(
+    bundle.registeredCourses[0].semester || "Unknown semester",
+  );
+  for (const row of bundle.registeredCourses.slice(1)) {
+    const key = semesterSortKey(row.semester || "Unknown semester");
+    if (compareSemesterKeys(key, latestKey) > 0) latestKey = key;
+  }
+
+  const latestRows = dedupeSemesterRows(
+    bundle.registeredCourses.filter(
+      (row) =>
+        compareSemesterKeys(
+          semesterSortKey(row.semester || "Unknown semester"),
+          latestKey,
+        ) === 0,
+    ),
+  );
+  const catalogByCourse = new Map(
+    bundle.catalogCourses.map((course) => [
+      normalizeCourseCode(course.courseId),
+      course,
+    ]),
+  );
+  const offeredByCourse = new Map<string, IrasOfferedSection>();
+  for (const section of bundle.offeredSections) {
+    const key = normalizeCourseCode(section.courseId);
+    if (key && !offeredByCourse.has(key)) offeredByCourse.set(key, section);
+  }
+
+  const candidates = latestRows.flatMap((row) => {
+    const grade = row.grade.trim().toUpperCase();
+    const candidateGrade: GradeValue | "" = GRADE_VALUES.includes(grade as GradeValue)
+      ? (grade as GradeValue)
+      : "";
+
+    const key = normalizeCourseCode(row.courseId);
+    const catalog = catalogByCourse.get(key);
+    const offered = offeredByCourse.get(key);
+    const rowCredits = Number(row.credits);
+    const credits =
+      Number.isFinite(rowCredits) && rowCredits > 0
+        ? rowCredits
+        : catalog && catalog.credits > 0
+          ? catalog.credits
+          : offered?.credits ?? 0;
+
+    return [
+      {
+        courseId: row.courseId,
+        title:
+          row.courseName || catalog?.courseName || offered?.courseName || "",
+        credits,
+        grade: candidateGrade,
+        semester: row.semester || "Unknown semester",
+      },
+    ];
+  });
+
+  return {
+    candidates,
+    semester: latestRows.find((row) => row.semester)?.semester ?? "",
+  };
+}
 
 /**
  * Maps graded registered rows into local transcript rows. Credits and titles
