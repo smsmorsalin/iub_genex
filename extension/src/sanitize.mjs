@@ -41,23 +41,31 @@ export function formatSemester(regSemester, regYear) {
   return [semester, year].filter(Boolean).join(" ");
 }
 
-function listFromEnvelope(payload, path) {
+function extractList(payload, path) {
+  if (Array.isArray(payload)) return { list: payload, recognized: true };
   let current = payload;
   for (const key of path) {
-    if (!isRecord(current) && !Array.isArray(current)) return [];
+    if (!isRecord(current) && !Array.isArray(current)) {
+      return { list: [], recognized: false };
+    }
     current = current[key];
   }
-  return Array.isArray(current) ? current : [];
+  return Array.isArray(current)
+    ? { list: current, recognized: true }
+    : { list: [], recognized: false };
 }
 
 /**
  * Whitelists fields from `/api/v1/registration/{id}/all-offer-courses`.
  * Everything else (including grade/gp/IDs) is dropped immediately.
+ * `recognized` is false when the response does not contain the expected list,
+ * so an error/unknown payload never wipes previously captured data.
  */
 export function sanitizeOfferedCourses(payload) {
-  const list = Array.isArray(payload)
-    ? payload
-    : listFromEnvelope(payload, ["data", "eligibleOfferCourses"]);
+  const { list, recognized } = extractList(payload, [
+    "data",
+    "eligibleOfferCourses",
+  ]);
   const sections = [];
   let skipped = 0;
 
@@ -86,7 +94,7 @@ export function sanitizeOfferedCourses(payload) {
     });
   }
 
-  return { sections, skipped };
+  return { sections, skipped, recognized };
 }
 
 /**
@@ -94,7 +102,7 @@ export function sanitizeOfferedCourses(payload) {
  * `classCount` and `attend` become held/attended; extra fields are dropped.
  */
 export function sanitizeRegisteredCourses(payload) {
-  const list = Array.isArray(payload) ? payload : listFromEnvelope(payload, ["data"]);
+  const { list, recognized } = extractList(payload, ["data"]);
   const records = [];
   let skipped = 0;
 
@@ -122,7 +130,7 @@ export function sanitizeRegisteredCourses(payload) {
     });
   }
 
-  return { records, skipped };
+  return { records, skipped, recognized };
 }
 
 /**
@@ -131,7 +139,7 @@ export function sanitizeRegisteredCourses(payload) {
  * Student identifiers, CGPA, aid flags, and catalog IDs are never kept.
  */
 export function sanitizeCatalogue(payload) {
-  const list = Array.isArray(payload) ? payload : listFromEnvelope(payload, ["data"]);
+  const { list, recognized } = extractList(payload, ["data"]);
   const rows = [];
   let skipped = 0;
 
@@ -157,7 +165,7 @@ export function sanitizeCatalogue(payload) {
     rows.push(cleaned);
   }
 
-  return { rows, skipped };
+  return { rows, skipped, recognized };
 }
 
 export function buildBridgeBundle({

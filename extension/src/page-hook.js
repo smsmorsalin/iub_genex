@@ -26,6 +26,13 @@
     return null;
   }
 
+  function requestUrlOf(input) {
+    if (typeof input === "string") return input;
+    if (input && typeof input.url === "string") return input.url;
+    if (input && typeof input.href === "string") return input.href;
+    return "";
+  }
+
   function emit(kind, payload) {
     try {
       window.postMessage(
@@ -46,9 +53,7 @@
     const originalFetch = window.fetch;
     if (typeof originalFetch === "function") {
       window.fetch = function (...args) {
-        const requestUrl =
-          typeof args[0] === "string" ? args[0] : args[0] && args[0].url;
-        const kind = classify(requestUrl);
+        const kind = classify(requestUrlOf(args[0]));
         const promise = originalFetch.apply(this, args);
 
         if (kind) {
@@ -80,10 +85,11 @@
     if (XHR && XHR.prototype) {
       const originalOpen = XHR.prototype.open;
       const originalSend = XHR.prototype.send;
+      const requestKinds = new WeakMap();
 
       XHR.prototype.open = function (method, url, ...rest) {
         try {
-          this.__iubGenexBridgeKind = classify(url);
+          requestKinds.set(this, classify(url));
         } catch {
           // Ignore.
         }
@@ -92,27 +98,35 @@
 
       XHR.prototype.send = function (...args) {
         try {
-          const kind = this.__iubGenexBridgeKind;
+          const xhr = this;
+          const kind = requestKinds.get(xhr);
           if (kind) {
-            this.addEventListener("load", () => {
-              try {
-                if (this.status < 200 || this.status >= 300) return;
-                if (this.responseType === "" || this.responseType === "text") {
-                  const text = this.responseText;
-                  if (text) {
-                    try {
-                      emit(kind, JSON.parse(text));
-                    } catch {
-                      // Ignore non-JSON responses.
+            xhr.addEventListener(
+              "load",
+              () => {
+                try {
+                  if (xhr.status < 200 || xhr.status >= 300) return;
+                  if (
+                    xhr.responseType === "" ||
+                    xhr.responseType === "text"
+                  ) {
+                    const text = xhr.responseText;
+                    if (text) {
+                      try {
+                        emit(kind, JSON.parse(text));
+                      } catch {
+                        // Ignore non-JSON responses.
+                      }
                     }
+                  } else if (xhr.responseType === "json" && xhr.response) {
+                    emit(kind, xhr.response);
                   }
-                } else if (this.responseType === "json" && this.response) {
-                  emit(kind, this.response);
+                } catch {
+                  // Ignore unreadable responses.
                 }
-              } catch {
-                // Ignore unreadable responses.
-              }
-            });
+              },
+              { once: true },
+            );
           }
         } catch {
           // Ignore.

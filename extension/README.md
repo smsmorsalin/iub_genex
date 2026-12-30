@@ -8,7 +8,7 @@ Created by S. M. S. Morsalin.
 
 Two ways to load your own data, both ending in the same sanitized snapshot:
 
-### 1. Direct sync from this PC (v0.3.0)
+### 1. Direct sync from this PC (v0.3.1)
 
 - Open the extension popup, enter your own IRAS Student ID/username and password, and click **Sync from IRAS**.
 - The extension service worker signs in to `https://iras.iub.edu.bd:8079` using the same request shape as the IRAS web client, reads your profile to get your student ID, then fetches your own offered courses, registered courses, and catalogue over HTTPS.
@@ -24,18 +24,20 @@ While you are logged in to IRAS normally, the extension watches for responses th
 - registered courses (`/student-registered-courses/.../all`)
 - degree catalogue (`/student-catelogue-requirment/...`)
 
-It makes no requests in this mode and never reads passwords, cookies, tokens, student IDs, NID, family/financial data, addresses, or other students' data. The page hook forwards those responses to the background service worker, which immediately drops everything outside a strict whitelist and keeps only the sanitized arrays in `chrome.storage.session` (cleared when the browser closes).
+It makes no requests in this mode and never reads passwords, cookies, tokens, student IDs, NID, family/financial data, addresses, or other students' data. The page hook forwards those responses to the background service worker, which immediately drops everything outside a strict whitelist and keeps only the sanitized arrays in `chrome.storage.session` (cleared when the browser closes). Captures are written one at a time so overlapping offered/registered/catalogue responses cannot erase each other, and unexpected response shapes are ignored instead of overwriting previously captured data. If you reload the extension, refresh the open IRAS tab so the page hook starts again.
 
 ### Handing data to IUB Genex
 
 When you open **IUB Genex → IRAS import** (`/import`) in the same browser, the extension's `app-bridge.js` content script hands the newest sanitized snapshot to the page automatically through same-origin `window.postMessage` (no server). If the page is already open when a direct sync or passive capture finishes, it receives a same-origin update push via `chrome.storage.onChanged` and saves automatically without a reload. The app validates it again and saves it in that browser's `localStorage`. The popup still offers **Export bridge JSON** as a manual fallback; the uploaded file goes through the same validation.
 
-Automatic handoff runs only on `/import` pages of these origins, listed in `manifest.json`:
+The bridge content script loads at `document_start` on these origins, listed in `manifest.json`, so client-side navigation to `/import` still works. It only answers while the page is on `/import`:
 
-- `http://localhost/import*` (any local port)
-- `http://127.0.0.1/import*`
-- `https://iub-genex.vercel.app/import*`
-- `https://iub-genex.smsmorsalin.workers.dev/import*`
+- `http://localhost/*` (any local port)
+- `http://127.0.0.1/*`
+- `https://iub-genex.vercel.app/*`
+- `https://iub-genex.smsmorsalin.workers.dev/*`
+
+If you just installed or reloaded the extension, refresh the IUB Genex tab once so the new content script can connect.
 
 ## Scope
 
@@ -71,11 +73,11 @@ After updating extension files, reload the unpacked extension in `chrome://exten
 
 ```
 extension/
-  manifest.json          Manifest V3; host access limited to iras.iub.edu.bd, irasv1.iub.edu.bd, and /import pages of the listed IUB Genex origins
+  manifest.json          Manifest V3; host access limited to iras.iub.edu.bd, irasv1.iub.edu.bd, and the listed IUB Genex origins (bridge only answers on /import)
   src/
     page-hook.js         MAIN-world observer for IRAS's own fetch/XHR responses (passive mode)
     content.js           isolated relay from the page to the service worker
-    app-bridge.js        isolated content script on IUB Genex /import pages: hands bundle to the page via same-origin window.postMessage
+    app-bridge.js        isolated content script on listed IUB Genex origins: on /import, hands bundle to the page via same-origin window.postMessage and pushes live updates
     background.js        direct sync + passive capture; stores only sanitized arrays in chrome.storage.session; builds bundle on request
     sync.mjs             local direct-sync helpers: IRAS client AES password encryption, token/student-ID extraction, fixed endpoint builder
     sanitize.mjs         strict whitelist functions (shared shape with the app)
@@ -89,9 +91,10 @@ extension/
 - Credentials and tokens are accepted only in the extension popup for local direct sync; they stay in memory for one request only and are never persisted or logged.
 - `directSync` and `clear` messages are accepted only from the extension's own pages, not from content scripts or web pages.
 - Direct sync calls only fixed `https://iras.iub.edu.bd:8079` URLs for the signed-in user's own profile-derived ID; no arbitrary URLs, no polling, no other student's data.
+- IRAS rejects direct API requests that do not carry its own site as `Referer`. A `declarativeNetRequestWithHostAccess` rule sets `Referer: https://irasv1.iub.edu.bd/` only on this extension's `xmlhttprequest` calls to `https://iras.iub.edu.bd:8079/`; it does not add credentials, open new hosts, or touch normal browsing requests.
 - No background polling or repeated calls to IRAS. Passive mode only reads responses IRAS already loaded.
 - The exported/handed-over bundle contains only the whitelisted fields listed above.
-- `app-bridge.js` only injects on `/import` pages of listed IUB Genex origins, replies only to a request from that page, and posts responses/updates only to the page's own origin. No server or cross-origin transfer is involved. `chrome.storage.session` access is extended to extension content scripts only so this same-origin live update can fire; web pages still cannot read extension storage directly.
+- `app-bridge.js` loads on listed IUB Genex origins but only answers while on `/import`, replies only to a request from that page, and posts responses/updates only to the page's own origin. No server or cross-origin transfer is involved. `chrome.storage.session` access is extended to extension content scripts only so this same-origin live update can fire; web pages still cannot read extension storage directly.
 - Never commit real credentials, tokens, or exported bridge files; use fictional fixtures in tests.
 - Remove captured data from the popup (`Clear`) when finished, and remove the saved import from `/import` or Settings on shared devices.
 

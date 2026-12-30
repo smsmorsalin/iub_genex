@@ -94,6 +94,19 @@ describe("sanitizeOfferedCourses", () => {
       semester: "",
     });
   });
+
+  it("marks an unexpected response shape as unrecognized", () => {
+    expect(sanitizeOfferedCourses({ message: "EPF" })).toEqual({
+      sections: [],
+      skipped: 0,
+      recognized: false,
+    });
+    expect(sanitizeOfferedCourses({ data: { eligibleOfferCourses: [] } })).toEqual({
+      sections: [],
+      skipped: 0,
+      recognized: true,
+    });
+  });
 });
 
 describe("sanitizeRegisteredCourses", () => {
@@ -130,6 +143,19 @@ describe("sanitizeRegisteredCourses", () => {
     ]);
     expect(JSON.stringify(result)).not.toContain("Real Student");
     expect(JSON.stringify(result)).not.toContain("secret");
+  });
+
+  it("marks an unexpected registered-courses shape as unrecognized", () => {
+    expect(sanitizeRegisteredCourses({ data: {} })).toEqual({
+      records: [],
+      skipped: 0,
+      recognized: false,
+    });
+    expect(sanitizeRegisteredCourses({ data: [] })).toEqual({
+      records: [],
+      skipped: 0,
+      recognized: true,
+    });
   });
 });
 
@@ -173,6 +199,19 @@ describe("sanitizeCatalogue", () => {
     expect(text).not.toContain("ADM-1");
     expect(text).not.toContain("3.75");
     expect(text).not.toContain("CAT-55");
+  });
+
+  it("marks an unexpected catalogue shape as unrecognized", () => {
+    expect(sanitizeCatalogue("Not found")).toEqual({
+      rows: [],
+      skipped: 0,
+      recognized: false,
+    });
+    expect(sanitizeCatalogue({ data: [] })).toEqual({
+      rows: [],
+      skipped: 0,
+      recognized: true,
+    });
   });
 });
 

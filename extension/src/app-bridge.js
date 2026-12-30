@@ -10,6 +10,10 @@
 
   let hasConnected = false;
 
+  function onImportPage() {
+    return /^\/import(\/|$)/.test(window.location.pathname);
+  }
+
   async function readBundle() {
     const [bundleResponse, stateResponse] = await Promise.all([
       chrome.runtime.sendMessage({ type: "buildBundle" }),
@@ -29,7 +33,12 @@
   // Keep an open /import tab in sync when direct sync or passive capture
   // finishes after the page loaded. No network; same-origin message only.
   chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName !== "session" || !changes[STORAGE_KEY] || !hasConnected) {
+    if (
+      areaName !== "session" ||
+      !changes[STORAGE_KEY] ||
+      !hasConnected ||
+      !onImportPage()
+    ) {
       return;
     }
     (async () => {
@@ -46,7 +55,7 @@
           window.location.origin,
         );
       } catch {
-        // Extension context invalidated; ignore.
+        // Extension context invalidated; the app will reconnect on reload.
       }
     })();
   });
@@ -65,6 +74,7 @@
     ) {
       return;
     }
+    if (!onImportPage()) return;
 
     (async () => {
       let payload;
@@ -84,7 +94,10 @@
       } catch {
         payload = {
           ok: false,
-          error: "The IUB Genex Bridge extension is not available.",
+          unavailable: true,
+          reloadRequired: true,
+          error:
+            "The IUB Genex Bridge extension was reloaded or updated. Refresh this page to reconnect, then try again.",
         };
       }
 

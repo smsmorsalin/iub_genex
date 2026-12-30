@@ -73,6 +73,14 @@ chrome.runtime.onMessage.addListener((message) => {
   }
 });
 
+// Keep counts/timestamps current if passive capture finishes while the popup
+// is open.
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName === "session" && changes.irasBridgeStateV1) {
+    refresh();
+  }
+});
+
 syncForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (syncButton.disabled) return;
@@ -121,7 +129,7 @@ syncForm.addEventListener("submit", async (event) => {
       setSyncStatus(`Synced with warnings: ${summary}. ${errors.join(" ")}`);
     } else {
       setSyncStatus(
-        `Synced: ${summary}. Open IUB Genex → IRAS import if it is not already open; an open import page updates automatically.`,
+        `Synced: ${summary}. Open IUB Genex → IRAS import if it is not already open; an open import page updates automatically (refresh it once if you just reloaded the extension).`,
         "success",
       );
     }

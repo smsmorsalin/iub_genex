@@ -8,6 +8,7 @@ export const STORAGE_KEYS = {
   calc: "iubgenex-calc-v1",
   feedback: "iubgenex-feedback-v1",
   irasBundle: "iubgenex-iras-import-v1",
+  irasImportedAt: "iubgenex-iras-imported-at-v1",
   irasOnboarding: "iubgenex-iras-onboarding-v1",
   theme: "iubgenex-theme",
 } as const;

@@ -6,6 +6,7 @@ import {
   encryptIrasPassword,
   extractAccessToken,
   extractStudentId,
+  irasLoginFailureMessage,
   normalizeUsername,
 } from "./sync.mjs";
 
@@ -58,5 +59,20 @@ describe("local direct-sync helpers", () => {
   it("normalizes usernames without keeping surrounding whitespace", () => {
     expect(normalizeUsername(" 2211234 ")).toBe("2211234");
     expect(normalizeUsername(null)).toBe("");
+  });
+
+  it("reports IRAS sign-in failures without exposing secrets", () => {
+    expect(irasLoginFailureMessage(200, { message: "EPF" })).toContain(
+      "Student ID and password combination is incorrect",
+    );
+    expect(irasLoginFailureMessage(400, { message: "Invalid Request" })).toContain(
+      "reload it in chrome://extensions",
+    );
+    expect(irasLoginFailureMessage(500, { message: "Server error" })).toBe(
+      "IRAS sign-in failed (HTTP 500: Server error).",
+    );
+    expect(irasLoginFailureMessage(200, { data: [] })).toContain(
+      "did not return a session token",
+    );
   });
 });

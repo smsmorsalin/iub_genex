@@ -12,9 +12,9 @@ import {
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  Download,
   ArrowUpRight,
   CheckCircle2,
+  Clock,
   FileText,
   ShieldCheck,
   Trash2,
@@ -22,7 +22,10 @@ import {
   Upload,
 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { PreviewExtensionDownload } from "@/components/preview-extension-download";
 import { cn } from "@/lib/cn";
+import { formatDateTime } from "@/lib/datetime";
+import { detectEnvironment } from "@/lib/detect-environment";
 import {
   IRAS_BRIDGE_CHROME_STORE_URL,
   IRAS_BRIDGE_EDGE_STORE_URL,
@@ -38,13 +41,10 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 type BridgeStatus = "checking" | "connected" | "unavailable";
 
-function formatCaptured(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "Unknown time";
-  return new Intl.DateTimeFormat("en", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
+function createRequestId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `req-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 function getImportErrorMessage(errors: string[]): string {
@@ -102,10 +102,19 @@ export default function IrasImportPage() {
 function IrasImportContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const environment = useMemo(() => detectEnvironment(), []);
+  const extensionSettingsUrl =
+    environment.browser === "edge"
+      ? "edge://extensions/"
+      : "chrome://extensions/";
   const importStarted = searchParams.get("start") === "1";
   const [storedBundle, setStoredBundle, ready] = useStoredState<
     IrasBridgeBundle | null
   >(STORAGE_KEYS.irasBundle, null);
+  const [importedAt, setImportedAt] = useStoredState<string | null>(
+    STORAGE_KEYS.irasImportedAt,
+    null,
+  );
   const [pending, setPending] = useState<IrasBridgeBundle | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
@@ -124,10 +133,15 @@ function IrasImportContent() {
 
   const persistBundle = useCallback(
     (bundle: IrasBridgeBundle) => {
+      const importedTime = new Date().toISOString();
       try {
         window.localStorage.setItem(
           STORAGE_KEYS.irasBundle,
           JSON.stringify(bundle),
+        );
+        window.localStorage.setItem(
+          STORAGE_KEYS.irasImportedAt,
+          JSON.stringify(importedTime),
         );
       } catch {
         showImportFailure(
@@ -136,20 +150,25 @@ function IrasImportContent() {
         return false;
       }
       setStoredBundle(bundle);
+      setImportedAt(importedTime);
       return true;
     },
-    [setStoredBundle, showImportFailure],
+    [setImportedAt, setStoredBundle, showImportFailure],
   );
 
   useEffect(() => {
     if (!ready) return;
 
     let settled = false;
-    let timer = 0;
-    const requestId =
-      typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `req-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    let disposed = false;
+    let unavailableTimer = 0;
+    let probeTimer = 0;
+    let activeRequestId = createRequestId();
+
+    function stopTimers() {
+      window.clearTimeout(unavailableTimer);
+      window.clearInterval(probeTimer);
+    }
 
     function applyBridgeBundle(bundle: unknown, automatic: boolean) {
       const result = parseIrasBridgeBundle(bundle);
@@ -186,11 +205,24 @@ function IrasImportContent() {
       );
       setBridgeMessage("");
       setNotice(
-        `${automatic ? "Imported" : "Updated"} automatically from IUB Genex Bridge (captured ${formatCaptured(
+        `${automatic ? "Imported" : "Updated"} automatically from IUB Genex Bridge (captured ${formatDateTime(
           result.bundle.capturedAt,
         )}). The Routine builder now uses these offered sections.`,
       );
       router.push("/");
+    }
+
+    function probe() {
+      if (disposed || settled) return;
+      activeRequestId = createRequestId();
+      window.postMessage(
+        {
+          source: "iub-genex-app",
+          type: "iras-bridge-request",
+          requestId: activeRequestId,
+        },
+        window.location.origin,
+      );
     }
 
     function handleBridgeMessage(event: MessageEvent) {
@@ -204,42 +236,57 @@ function IrasImportContent() {
             requestId?: string;
             ok?: boolean;
             empty?: boolean;
+            unavailable?: boolean;
             bundle?: unknown;
             error?: string;
           }
         | null;
       if (!data || data.source !== "iub-genex-bridge") return;
 
-      const isResponse =
-        data.type === "iras-bridge-response" && data.requestId === requestId;
-      const isUpdate = data.type === "iras-bridge-update";
-      if (!isResponse && !isUpdate) return;
+      if (data.type === "iras-bridge-update") {
+        if (!data.ok || !data.bundle) return;
+        settled = true;
+        stopTimers();
+        setBridgeStatus("connected");
+        applyBridgeBundle(data.bundle, false);
+        return;
+      }
 
-      setBridgeStatus("connected");
-
-      if (isUpdate) {
-        if (data.ok && data.bundle) {
-          applyBridgeBundle(data.bundle, false);
-        }
+      if (
+        data.type !== "iras-bridge-response" ||
+        data.requestId !== activeRequestId
+      ) {
         return;
       }
 
       settled = true;
-      window.clearTimeout(timer);
+      stopTimers();
+
+      // A stale content script left behind after an extension reload answers
+      // with a generic "not available" error. Tell the user to refresh once.
+      const unavailable =
+        data.unavailable === true ||
+        (data.ok === false && /not available/i.test(data.error ?? ""));
+      if (unavailable) {
+        const message =
+          data.error ??
+          "The IUB Genex Bridge extension is not available. Refresh this page to reconnect.";
+        setBridgeStatus("unavailable");
+        setBridgeMessage(message);
+        if (importStarted) showImportFailure(message);
+        return;
+      }
+
+      setBridgeStatus("connected");
 
       if (!data.ok || !data.bundle) {
-        if (data.empty) {
-          const message =
-            data.error ??
-            "The bridge is connected, but no IRAS pages have been captured yet.";
-          setBridgeMessage(message);
-          if (importStarted) showImportFailure(message);
-        } else {
-          const message =
-            data.error ?? "The bridge could not hand over captured data.";
-          setBridgeMessage(message);
-          if (importStarted) showImportFailure(message);
-        }
+        const message =
+          data.error ??
+          (data.empty
+            ? "The bridge is connected, but no IRAS pages have been captured yet."
+            : "The bridge could not hand over captured data.");
+        setBridgeMessage(message);
+        if (importStarted) showImportFailure(message);
         return;
       }
 
@@ -247,43 +294,25 @@ function IrasImportContent() {
     }
 
     window.addEventListener("message", handleBridgeMessage);
-    window.postMessage(
-      {
-        source: "iub-genex-app",
-        type: "iras-bridge-request",
-        requestId,
-      },
-      window.location.origin,
-    );
-
-    timer = window.setTimeout(() => {
-      if (settled) return;
-      setBridgeStatus("unavailable");
-      if (!storedBundle && importStarted) {
-        showImportFailure(
-          `The IUB Genex Bridge extension was not found. Install it from a browser store${IRAS_BRIDGE_CHROME_STORE_URL || IRAS_BRIDGE_EDGE_STORE_URL ? " using the link above" : " after its store listing is published"}, then return here.`,
-        );
-      }
-    }, 1200);
+    probe();
+    probeTimer = window.setInterval(probe, 1500);
+    unavailableTimer = window.setTimeout(() => {
+      if (!settled && !disposed) setBridgeStatus("unavailable");
+    }, 3000);
 
     return () => {
-      window.clearTimeout(timer);
+      disposed = true;
+      stopTimers();
       window.removeEventListener("message", handleBridgeMessage);
     };
-  }, [
-    importStarted,
-    persistBundle,
-    ready,
-    router,
-    showImportFailure,
-    storedBundle,
-  ]);
+  }, [importStarted, persistBundle, ready, router, showImportFailure]);
 
   const savedResult = useMemo(() => {
     if (!storedBundle) return null;
     return parseIrasBridgeBundle(storedBundle);
   }, [storedBundle]);
   const savedBundle = savedResult?.ok ? savedResult.bundle : null;
+  const savedImportedAt = importedAt ?? savedBundle?.capturedAt ?? null;
 
   const shown = pending ?? savedBundle;
   const summary = useMemo(
@@ -366,6 +395,7 @@ function IrasImportContent() {
       return;
     }
     setStoredBundle(null);
+    setImportedAt(null);
     setPending(null);
     setWarnings([]);
     setErrors([]);
@@ -415,7 +445,7 @@ function IrasImportContent() {
 
             <ol className="mt-4 space-y-2 text-xs leading-5 text-ink-2">
               {[
-                "Install the extension from your browser store. If the listing is not ready, download the preview package below and follow the setup guide.",
+                "Install the extension from your browser store. If the listing is not ready, download the preview package above and follow the setup guide.",
                 "Open the extension popup, enter your own IRAS ID and password, then click Sync from IRAS.",
                 "Keep this page open. When sync succeeds, Genex saves your data and returns you Home.",
               ].map((step, index) => (
@@ -453,14 +483,9 @@ function IrasImportContent() {
               )}
               {!IRAS_BRIDGE_CHROME_STORE_URL &&
                 !IRAS_BRIDGE_EDGE_STORE_URL && (
-                  <a
-                    href="/downloads/iub-genex-bridge-0.3.0.zip"
-                    download
-                    className="btn btn-primary"
-                  >
-                    <Download className="h-4 w-4" />
-                    Download preview extension
-                  </a>
+                  <PreviewExtensionDownload
+                    settingsUrl={extensionSettingsUrl}
+                  />
                 )}
             </div>
             {!IRAS_BRIDGE_CHROME_STORE_URL &&
@@ -490,6 +515,14 @@ function IrasImportContent() {
                   from IRAS. Keep the popup open until it finishes.
                 </li>
               </ol>
+              {(IRAS_BRIDGE_CHROME_STORE_URL ||
+                IRAS_BRIDGE_EDGE_STORE_URL) && (
+                <div className="mt-3">
+                  <PreviewExtensionDownload
+                    settingsUrl={extensionSettingsUrl}
+                  />
+                </div>
+              )}
             </details>
 
             <p
@@ -507,8 +540,20 @@ function IrasImportContent() {
                 (bridgeMessage ||
                   "Connected to IUB Genex Bridge. Captured data was received automatically.")}
               {bridgeStatus === "unavailable" &&
-                "Extension not detected. Use the store link above when available, or install the preview package."}
+                (bridgeMessage ||
+                  "Extension not detected in this tab. If you just installed or reloaded it, refresh this page. Otherwise download the extension above and install it once.")}
             </p>
+
+            {savedBundle && (
+              <p className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                <Clock className="h-3.5 w-3.5" />
+                Last IRAS import:{" "}
+                <span className="font-semibold text-ink-2">
+                  {formatDateTime(savedImportedAt)}
+                </span>
+                {!importedAt && <span>(estimated from capture time)</span>}
+              </p>
+            )}
 
             <details className="mt-4 rounded-xl border border-line bg-surface-2/40 px-3.5 py-3">
               <summary className="cursor-pointer text-xs font-medium text-ink">
@@ -595,8 +640,19 @@ function IrasImportContent() {
                     Bridge snapshot
                   </h2>
                   <p className="mt-1 text-xs text-muted">
-                    Captured {formatCaptured(shown.capturedAt)} · only
-                    whitelisted fields were kept
+                    {pending ? (
+                      <>Captured {formatDateTime(shown.capturedAt)}</>
+                    ) : (
+                      <>
+                        Last imported{" "}
+                        <span className="font-medium text-ink-2">
+                          {formatDateTime(savedImportedAt)}
+                        </span>
+                        {!importedAt && " (estimated from capture time)"} · IRAS
+                        captured {formatDateTime(shown.capturedAt)}
+                      </>
+                    )}{" "}
+                    · only whitelisted fields were kept
                   </p>
                 </div>
                 <span

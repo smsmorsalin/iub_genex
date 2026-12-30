@@ -17,6 +17,26 @@ export function normalizeUsername(value) {
   return typeof value === "string" ? value.trim().slice(0, 100) : "";
 }
 
+/**
+ * Turns an IRAS sign-in failure into an honest, non-sensitive message.
+ * IRAS answers wrong credentials with HTTP 200 { message: "EPF" }, and
+ * rejects requests that lack its expected browser Referer with HTTP 400.
+ */
+export function irasLoginFailureMessage(status, body) {
+  const serverMessage =
+    typeof body?.message === "string" ? body.message.trim().slice(0, 120) : "";
+  if (status === 400 && /^invalid request$/i.test(serverMessage)) {
+    return "IRAS rejected the sign-in request (HTTP 400 Invalid Request). If you just updated the extension, reload it in chrome://extensions and try again.";
+  }
+  if (serverMessage === "EPF") {
+    return "IRAS says the Student ID and password combination is incorrect. Check both and try again.";
+  }
+  if (status < 200 || status >= 300) {
+    return `IRAS sign-in failed (HTTP ${status}${serverMessage ? `: ${serverMessage}` : ""}).`;
+  }
+  return "IRAS sign-in did not return a session token. Try again; if it keeps failing, IRAS may have changed its sign-in response.";
+}
+
 export function extractAccessToken(body) {
   const row = Array.isArray(body?.data) ? body.data[0] : null;
   const token =

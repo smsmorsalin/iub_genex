@@ -11,18 +11,82 @@ import {
   encryptIrasPassword,
   extractAccessToken,
   extractStudentId,
+  irasLoginFailureMessage,
   normalizeUsername,
 } from "./sync.mjs";
 
 const STORAGE_KEY = "irasBridgeStateV1";
+const IRAS_REFERER_RULE_ID = 9001;
 let syncInProgress = false;
+let stateWriteQueue = Promise.resolve();
+
+// Captures and direct sync can finish close together. Serialising the
+// read-modify-write cycle prevents one update from overwriting another.
+function withStateLock(task) {
+  const run = stateWriteQueue.then(task);
+  stateWriteQueue = run.catch(() => {});
+  return run;
+}
+
+function startKeepAlive() {
+  return setInterval(() => {
+    try {
+      chrome.runtime.getPlatformInfo().catch(() => {});
+    } catch {
+      // Ignore; the timer is only a service-worker lifetime hint.
+    }
+  }, 20000);
+}
+
+// IRAS rejects API requests that do not carry its own site as Referer.
+// Browser fetch() cannot set Referer directly, so a scoped declarativeNetRequest
+// rule adds it only to our extension's requests to the fixed IRAS API origin.
+async function ensureIrasRequestHeaders() {
+  if (!chrome.declarativeNetRequest?.updateDynamicRules) {
+    throw new Error(
+      "The extension is missing its network permission. Reload the updated extension in chrome://extensions and try again.",
+    );
+  }
+  await chrome.declarativeNetRequest.updateDynamicRules({
+    removeRuleIds: [IRAS_REFERER_RULE_ID],
+    addRules: [
+      {
+        id: IRAS_REFERER_RULE_ID,
+        priority: 1,
+        action: {
+          type: "modifyHeaders",
+          requestHeaders: [
+            {
+              header: "Referer",
+              operation: "set",
+              value: "https://irasv1.iub.edu.bd/",
+            },
+          ],
+        },
+        condition: {
+          initiatorDomains: [chrome.runtime.id],
+          urlFilter: "|https://iras.iub.edu.bd:8079/",
+          resourceTypes: ["xmlhttprequest"],
+        },
+      },
+    ],
+  });
+}
 
 // Let our own content script observe sanitized session updates so an open
 // /import page can refresh live. The page itself still cannot read extension
 // storage; the content script only relays the sanitized bundle via postMessage.
-chrome.storage.session
-  .setAccessLevel({ accessLevel: "TRUSTED_AND_UNTRUSTED_CONTEXTS" })
-  .catch(() => {});
+try {
+  const accessLevelResult = chrome.storage.session.setAccessLevel?.({
+    accessLevel: "TRUSTED_AND_UNTRUSTED_CONTEXTS",
+  });
+  if (accessLevelResult && typeof accessLevelResult.catch === "function") {
+    accessLevelResult.catch(() => {});
+  }
+} catch {
+  // Older Chrome versions may not support session access levels; live
+  // updates then wait until the /import page reconnects.
+}
 
 function emptyState() {
   return {
@@ -55,28 +119,39 @@ function notifyProgress(stage) {
   }
 }
 
-async function handleCapture(message) {
-  const state = await getState();
-  let count = 0;
-  let skipped = 0;
-
+async function applyCapture(message) {
+  let result;
   if (message.kind === "offeredCourses") {
-    const result = sanitizeOfferedCourses(message.payload);
-    state.offeredSections = result.sections;
-    count = result.sections.length;
-    skipped = result.skipped;
+    result = sanitizeOfferedCourses(message.payload);
   } else if (message.kind === "registeredCourses") {
-    const result = sanitizeRegisteredCourses(message.payload);
-    state.registeredCourses = result.records;
-    count = result.records.length;
-    skipped = result.skipped;
+    result = sanitizeRegisteredCourses(message.payload);
   } else if (message.kind === "catalogue") {
-    const result = sanitizeCatalogue(message.payload);
-    state.catalogue = result.rows;
-    count = result.rows.length;
-    skipped = result.skipped;
+    result = sanitizeCatalogue(message.payload);
   } else {
     return { ok: false, error: "Unknown capture type." };
+  }
+
+  if (!result.recognized) {
+    return {
+      ok: false,
+      ignored: true,
+      error: "IRAS returned an unexpected response shape; captured data was kept.",
+    };
+  }
+
+  const state = await getState();
+  let count = 0;
+  let skipped = result.skipped;
+
+  if (message.kind === "offeredCourses") {
+    state.offeredSections = result.sections;
+    count = result.sections.length;
+  } else if (message.kind === "registeredCourses") {
+    state.registeredCourses = result.records;
+    count = result.records.length;
+  } else {
+    state.catalogue = result.rows;
+    count = result.rows.length;
   }
 
   state.updatedAt = {
@@ -90,6 +165,10 @@ async function handleCapture(message) {
 
   await chrome.storage.session.set({ [STORAGE_KEY]: state });
   return { ok: true, count, skipped };
+}
+
+function handleCapture(message) {
+  return withStateLock(() => applyCapture(message));
 }
 
 async function irasFetch(url, options, timeoutMs) {
@@ -141,7 +220,7 @@ async function signInToIras(username, password) {
   const body = await readJson(response);
   const token = response.ok ? extractAccessToken(body) : null;
   if (!token) {
-    throw new Error("IRAS login failed. Check your Student ID and password.");
+    throw new Error(irasLoginFailureMessage(response.status, body));
   }
   return token;
 }
@@ -210,7 +289,9 @@ async function handleDirectSync(message) {
 
   syncInProgress = true;
   let token = "";
+  const keepAliveTimer = startKeepAlive();
   try {
+    await ensureIrasRequestHeaders();
     notifyProgress("Signing in to IRAS directly from this PC…");
     token = await signInToIras(username, passwordValue);
     passwordValue = "";
@@ -262,33 +343,43 @@ async function handleDirectSync(message) {
     const settled = await Promise.allSettled(
       tasks.map(async (task) => {
         const body = await fetchIrasJson(task.url, token, task.timeoutMs);
-        return task.sanitize(body);
+        const result = task.sanitize(body);
+        if (!result.recognized) {
+          throw new Error("IRAS returned an unexpected data shape.");
+        }
+        return result;
       }),
     );
 
-    const state = await getState();
     const counts = { offeredCourses: 0, registeredCourses: 0, catalogue: 0 };
     const errors = [];
     let updatedCount = 0;
 
-    settled.forEach((outcome, index) => {
-      const task = tasks[index];
-      if (outcome.status === "rejected") {
-        const reason =
-          outcome.reason instanceof Error
-            ? outcome.reason.message
-            : "Could not load this data.";
-        errors.push(`${task.label}: ${reason}`);
-        return;
+    await withStateLock(async () => {
+      const state = await getState();
+      settled.forEach((outcome, index) => {
+        const task = tasks[index];
+        if (outcome.status === "rejected") {
+          const reason =
+            outcome.reason instanceof Error
+              ? outcome.reason.message
+              : "Could not load this data.";
+          errors.push(`${task.label}: ${reason}`);
+          return;
+        }
+        const count = task.apply(state, outcome.value);
+        counts[task.kind] = count;
+        state.updatedAt = {
+          ...state.updatedAt,
+          [task.kind]: new Date().toISOString(),
+        };
+        state.skipped = { ...state.skipped, [task.kind]: outcome.value.skipped };
+        updatedCount += 1;
+      });
+
+      if (updatedCount > 0) {
+        await chrome.storage.session.set({ [STORAGE_KEY]: state });
       }
-      const count = task.apply(state, outcome.value);
-      counts[task.kind] = count;
-      state.updatedAt = {
-        ...state.updatedAt,
-        [task.kind]: new Date().toISOString(),
-      };
-      state.skipped = { ...state.skipped, [task.kind]: outcome.value.skipped };
-      updatedCount += 1;
     });
 
     if (updatedCount === 0) {
@@ -299,7 +390,6 @@ async function handleDirectSync(message) {
     }
 
     notifyProgress("Saving sanitized data on this PC…");
-    await chrome.storage.session.set({ [STORAGE_KEY]: state });
     return { ok: true, counts, errors };
   } catch (error) {
     return {
@@ -307,6 +397,7 @@ async function handleDirectSync(message) {
       error: error instanceof Error ? error.message : "IRAS sync failed.",
     };
   } finally {
+    clearInterval(keepAliveTimer);
     token = "";
     passwordValue = "";
     syncInProgress = false;
@@ -324,10 +415,29 @@ function isExtensionPage(sender) {
   );
 }
 
+function isIrasPageSender(sender) {
+  const url =
+    typeof sender?.tab?.url === "string"
+      ? sender.tab.url
+      : typeof sender?.url === "string"
+        ? sender.url
+        : "";
+  return /^https:\/\/(?:iras\.iub\.edu\.bd|irasv1\.iub\.edu\.bd)(?::\d+)?\//.test(
+    url,
+  );
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     try {
       if (message && message.type === "capture") {
+        if (!isIrasPageSender(sender)) {
+          sendResponse({
+            ok: false,
+            error: "Capture is only accepted from IRAS pages.",
+          });
+          return;
+        }
         sendResponse(await handleCapture(message));
         return;
       }
@@ -337,13 +447,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       if (message && message.type === "buildBundle") {
         const state = await getState();
+        const captureTimes = Object.values(state.updatedAt)
+          .filter((value) => typeof value === "string" && value)
+          .sort();
         sendResponse({
           ok: true,
           bundle: buildBridgeBundle({
             offeredSections: state.offeredSections,
             registeredCourses: state.registeredCourses,
             catalogue: state.catalogue,
-            capturedAt: new Date().toISOString(),
+            capturedAt:
+              captureTimes[captureTimes.length - 1] ?? new Date().toISOString(),
           }),
         });
         return;

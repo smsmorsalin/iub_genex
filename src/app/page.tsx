@@ -8,6 +8,7 @@ import {
   Calculator,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   GraduationCap,
   RefreshCw,
   ShieldCheck,
@@ -37,6 +38,8 @@ import {
   type AttendanceRecord,
 } from "@/lib/attendance";
 import { buildAdvice, formatGain } from "@/lib/advice";
+import { formatDateTime } from "@/lib/datetime";
+import type { IrasBridgeBundle } from "@/lib/iras";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
 
 type Step = {
@@ -118,6 +121,15 @@ export default function HomePage() {
     STORAGE_KEYS.attendance,
     DEFAULT_ATTENDANCE,
   );
+  const [importedAt] = useStoredState<string | null>(
+    STORAGE_KEYS.irasImportedAt,
+    null,
+  );
+  const [storedBundle] = useStoredState<IrasBridgeBundle | null>(
+    STORAGE_KEYS.irasBundle,
+    null,
+  );
+  const lastImportAt = importedAt ?? storedBundle?.capturedAt ?? null;
 
   const courses = Array.isArray(storedCourses) ? storedCourses : DEFAULT_COURSES;
   const attendance = Array.isArray(storedAttendance)
@@ -234,6 +246,15 @@ export default function HomePage() {
                 Open CGPA calculator
               </Link>
             </div>
+            {lastImportAt && (
+              <p className="mt-4 inline-flex flex-wrap items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1 text-[11px] text-white/85 backdrop-blur">
+                <Clock className="h-3.5 w-3.5" />
+                Last IRAS import:{" "}
+                <span className="font-semibold text-white">
+                  {formatDateTime(lastImportAt)}
+                </span>
+              </p>
+            )}
           </div>
 
           <div className="flex items-center justify-center">
