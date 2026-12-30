@@ -237,7 +237,7 @@ export default function CgpaPage() {
   function loadCurrentCourses() {
     if (!bundleReady || !storedBundle) {
       setCurrentCoursesNotice(
-        "No saved IRAS import was found. Import your current registrations first, then load them here.",
+        "No IRAS snapshot was found. Sync your current registrations from the extension, then load them here.",
       );
       return;
     }
@@ -318,7 +318,7 @@ export default function CgpaPage() {
       setCurrentCoursesNotice(
         currentCourseSnapshot.candidates.length
           ? "All current courses are already listed."
-          : "No current courses were found in your saved IRAS import.",
+          : "No current courses were found in your synced IRAS snapshot.",
       );
     }
   }
@@ -443,7 +443,7 @@ export default function CgpaPage() {
                   type="button"
                   className="btn btn-secondary min-h-8 px-3 py-1.5 text-xs"
                   onClick={loadCurrentCourses}
-                  title="Load registered courses from your latest saved IRAS import; click for details if none are available"
+                  title="Load registered courses from your latest IRAS sync; click for details if none are available"
                 >
                   Load current courses
                 </button>
@@ -727,7 +727,7 @@ export default function CgpaPage() {
                 </div>
                 <p className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
                   <Clock className="h-3.5 w-3.5" />
-                  Last IRAS import:{" "}
+                  Last IRAS sync:{" "}
                   <span className="font-semibold text-ink-2">
                     {formatDateTime(
                       irasSnapshot.importedAt ?? irasSnapshot.capturedAt,

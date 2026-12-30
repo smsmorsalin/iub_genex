@@ -36,8 +36,8 @@
     return null;
   }
 
-  // Keep an open /import tab in sync when direct sync or passive capture
-  // finishes after the page loaded. No network; same-origin message only.
+  // Keep an open /import tab in sync when direct sync finishes. No network;
+  // same-origin message only.
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (
       areaName !== "session" ||
@@ -109,7 +109,7 @@
             ok: false,
             empty: true,
             error:
-              "The bridge extension is connected, but no IRAS data is captured yet. Use Direct sync in the extension popup, or open the relevant IRAS pages first.",
+              "The bridge extension is connected, but no IRAS data is synced yet. Use Sync from IRAS in the extension popup.",
           };
         }
       } catch {

@@ -22,7 +22,7 @@
 
 ### Login and data
 - Sign in with Google, limited to IUB student email (confirm the domain). This is IUB Genex's own login, not IRAS.
-- Data input: manual entry and user-controlled JSON import; the existing unofficial Bridge extension also supports passive capture and user-initiated local direct sync. IUB permission has not been received, so the integration remains at the user's risk and must not be described as approved.
+- Data input: manual entry and user-initiated local direct sync through the unofficial Bridge extension. Snapshots transfer automatically to the app; there is no JSON file import. IUB permission has not been received, so the integration remains at the user's risk and must not be described as approved.
 - Student can delete all their data.
 
 ### Screens (left sidebar; bottom bar or drawer on phones)

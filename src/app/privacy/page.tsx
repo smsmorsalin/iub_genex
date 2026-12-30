@@ -44,10 +44,9 @@ export default function PrivacyPage() {
           </h2>
           <p className="mt-1 text-sm leading-6 text-muted">
             The extension does not send this snapshot to analytics or other
-            third parties. You can clear the extension snapshot from its popup
-            and remove the saved IUB Genex import from the IRAS import page or
-            Settings. Do not use the import on a shared device without clearing
-            your data afterward.
+            third parties. Its temporary snapshot clears when the browser
+            closes. Clear the saved IUB Genex copy from Settings on a shared
+            device.
           </p>
         </div>
 

@@ -346,7 +346,7 @@ export default function GradesPage() {
               </p>
               <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
                 <Clock className="h-3.5 w-3.5" />
-                Last IRAS import:{" "}
+                Last IRAS sync:{" "}
                 <span className="font-semibold text-ink-2">
                   {formatDateTime(irasInfo.importedAt ?? irasInfo.capturedAt)}
                 </span>
@@ -706,7 +706,7 @@ export default function GradesPage() {
       <p className="mt-5 text-[11px] leading-5 text-muted">
         {process.env.NODE_ENV !== "production" &&
           "Demo records are fictional. "}
-        Records marked IRAS snapshot come from your own saved IRAS import; rows
+        Records marked IRAS snapshot come from your own latest IRAS sync; rows
         without titles or credits stay flagged until you complete them. This
         transcript and CGPA are calculated in your browser and do not replace
         an official IUB transcript or advisor check.

@@ -12,17 +12,17 @@ import {
   Lightbulb,
   Menu,
   MessageSquarePlus,
+  RefreshCw,
   Settings,
   ShieldCheck,
   Sparkles,
-  Upload,
   UserRound,
   Users,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { OWNER_NAME, OWNER_PORTFOLIO_URL, OWNER_STUDENT_ID } from "@/lib/site";
+import { OWNER_PORTFOLIO_URL } from "@/lib/site";
 import { IrasOnboarding } from "@/components/iras-onboarding";
 import { ThemeCycleButton, ThemeProvider } from "@/components/theme";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
@@ -49,7 +49,7 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 const MANAGE_ITEMS: NavItem[] = [
-  { href: "/import", label: "IRAS import", icon: Upload },
+  { href: "/import", label: "IRAS sync", icon: RefreshCw },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -199,8 +199,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     STORAGE_KEYS.irasBundle,
     null,
   );
-  const studentName = storedBundle?.profile?.studentName.trim() || OWNER_NAME;
-  const studentId = storedBundle?.profile?.studentId.trim() || OWNER_STUDENT_ID;
+  const studentName = storedBundle?.profile?.studentName.trim() || "Guest";
+  const studentId = storedBundle?.profile?.studentId.trim();
 
   return (
     <ThemeProvider>
@@ -263,9 +263,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <span className="truncate font-semibold text-ink">
                   {studentName}
                 </span>
-                <span className="shrink-0 font-mono text-muted">
-                  ({studentId})
-                </span>
+                {studentId && (
+                  <span className="shrink-0 font-mono text-muted">
+                    ({studentId})
+                  </span>
+                )}
               </div>
             </div>
             {children}

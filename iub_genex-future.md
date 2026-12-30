@@ -64,7 +64,7 @@ The local prototype has a feedback form and local feedback list. Before real use
 - Official read-only data access
 - Official sign-in
 - Sending top-voted ideas to the university
-- An IUB-authorized IRAS workflow that works on iPhone/iPad without the browser extension. The current extension supports local direct sync and passive capture, but IUB permission has not been received and its interfaces are undocumented. Do not build another integration or proxy credentials; bridge JSON upload remains the extension-free path.
+- An IUB-authorized IRAS workflow that works on iPhone/iPad without the browser extension. The current extension supports local direct sync, but IUB permission has not been received and its interfaces are undocumented. Do not build another integration or proxy credentials; use manual app features on unsupported devices.
 
 ## Course and program insights (needs opt-in data and IUB approval)
 Goal: help students pick courses and help IUB see where students struggle. Use only

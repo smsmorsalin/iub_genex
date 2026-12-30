@@ -84,7 +84,7 @@ export function FacultyDirectory() {
               </p>
               <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
                 <Clock className="h-3.5 w-3.5" />
-                Last IRAS import:{" "}
+                Last IRAS sync:{" "}
                 <span className="font-semibold text-ink-2">
                   {formatDateTime(importedAt ?? bundle.capturedAt)}
                 </span>
@@ -182,7 +182,7 @@ export function FacultyDirectory() {
       {!bundle && (
         <div className="flex justify-center">
           <Link href="/import" className="btn btn-secondary">
-            Open IRAS import <ArrowUpRight className="h-4 w-4" />
+            Open IRAS sync <ArrowUpRight className="h-4 w-4" />
           </Link>
         </div>
       )}

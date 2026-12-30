@@ -6,15 +6,9 @@ import {
   ArrowUpRight,
   Check,
   CheckCircle2,
-  ChevronRight,
-  Monitor,
-  Smartphone,
-  TabletSmartphone,
   TriangleAlert,
-  Upload,
   X,
 } from "lucide-react";
-import { IrasSetupSlideshow } from "@/components/iras-setup-slideshow";
 import { PreviewExtensionDownload } from "@/components/preview-extension-download";
 import {
   detectDeviceFamily,
@@ -28,16 +22,6 @@ import {
   IRAS_BRIDGE_EDGE_STORE_URL,
 } from "@/lib/site";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
-
-const DEVICE_OPTIONS: Array<{
-  id: DeviceFamily;
-  label: string;
-  icon: typeof Monitor;
-}> = [
-  { id: "desktop", label: "Desktop", icon: Monitor },
-  { id: "android", label: "Android", icon: Smartphone },
-  { id: "ios", label: "iPhone / iPad", icon: TabletSmartphone },
-];
 
 const OS_LABELS: Record<EnvironmentOS, string> = {
   windows: "Windows",
@@ -62,19 +46,19 @@ const BROWSER_LABELS: Record<EnvironmentBrowser, string> = {
 
 const DEVICE_STEPS: Record<DeviceFamily, string[]> = {
   desktop: [
-    "Use Chrome, Edge, or Brave for the smoothest extension setup.",
-    "Install IUB Genex Bridge from the browser store. For testing, use the advanced manual setup below.",
-    "Open IRAS, open the IUB Genex Bridge popup, then sync while the Genex IRAS import page is open.",
+    "Use Chrome, Edge, or Brave on this computer.",
+    "Install IUB Genex Bridge, then open the IRAS sync page in the same browser.",
+    "Open the extension popup, enter your own IRAS ID and password, and sync.",
   ],
   android: [
-    "Install Kiwi Browser or Mises Browser from Google Play; regular Chrome for Android does not install this extension.",
-    "Open this portal in Kiwi or Mises, then install IUB Genex Bridge from its browser store.",
-    "Sign in to IRAS in the same browser, sync from the extension popup, and open Genex IRAS import.",
+    "Use Kiwi Browser or Mises; regular Chrome for Android does not support this extension.",
+    "Open IUB Genex in the same browser where you installed IUB Genex Bridge.",
+    "Open the extension popup, enter your own IRAS ID and password, and sync.",
   ],
   ios: [
-    "Use Safari for IRAS. Browser extensions from the Chrome Web Store are not supported on iPhone or iPad.",
-    "Get a bridge JSON export from a device where IUB Genex Bridge is installed.",
-    "Return to Genex and upload that JSON file on the IRAS import page.",
+    "IRAS extension sync is not available in iPhone or iPad browsers.",
+    "Open IUB Genex on desktop Chrome, Edge, or Brave to sync your IRAS data.",
+    "You can still use the app's manual CGPA, grades, and attendance tools.",
   ],
 };
 
@@ -91,9 +75,7 @@ export function IrasOnboarding() {
     false,
   );
   const [showNoIrasWarning, setShowNoIrasWarning] = useState(false);
-  const [selectedDevice, setSelectedDevice] =
-    useState<DeviceFamily>(detectedDevice);
-  const [showSlideshow, setShowSlideshow] = useState(false);
+  const [extensionDetected, setExtensionDetected] = useState(false);
   const [extensionCheckComplete, setExtensionCheckComplete] = useState(false);
 
   useEffect(() => {
@@ -151,7 +133,8 @@ export function IrasOnboarding() {
       active = false;
       window.clearInterval(probeTimer);
       window.clearTimeout(timeout);
-      setDismissed(true);
+      setExtensionDetected(true);
+      setExtensionCheckComplete(true);
     }
 
     window.addEventListener("message", handleExtensionDetection);
@@ -165,7 +148,13 @@ export function IrasOnboarding() {
     };
   }, [dismissed, ready, setDismissed, storedBundle]);
 
-  if (!ready || storedBundle || dismissed || !extensionCheckComplete) {
+  if (
+    !ready ||
+    storedBundle ||
+    dismissed ||
+    extensionDetected ||
+    !extensionCheckComplete
+  ) {
     return null;
   }
 
@@ -181,7 +170,7 @@ export function IrasOnboarding() {
       : "chrome://extensions/";
   function startImport() {
     setDismissed(true);
-    router.push("/import?start=1");
+    router.push("/import");
   }
 
   function continueWithoutIras() {
@@ -249,7 +238,7 @@ export function IrasOnboarding() {
                   {environment.os === "android"
                     ? "Use Kiwi Browser or Mises Browser for extension support."
                     : environment.os === "ios"
-                      ? "Use Safari for the no-extension file-import option."
+                      ? "Use desktop Chrome, Edge, or Brave to sync IRAS."
                       : "Use Google Chrome, Microsoft Edge, or Brave (Chromium-based)."}
                 </p>
                 <div className="mt-2">
@@ -258,7 +247,7 @@ export function IrasOnboarding() {
                       <Check className="h-3 w-3" />
                       {environment.isSupported
                         ? "You're using a supported browser"
-                        : "Safari is recommended for manual import"}
+                        : "Use a desktop browser for IRAS sync"}
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-warning">
@@ -275,28 +264,6 @@ export function IrasOnboarding() {
               </div>
             </div>
           </section>
-
-          <div className="mt-5">
-            <div className="flex flex-wrap gap-2" aria-label="Choose device instructions">
-              {DEVICE_OPTIONS.map(({ id, label, icon: Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setSelectedDevice(id)}
-                  aria-pressed={selectedDevice === id}
-                  className={`btn focus-ring ${
-                    selectedDevice === id ? "btn-primary" : "btn-secondary"
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  {label}
-                  {id === detectedDevice && (
-                    <span className="sr-only">(detected device)</span>
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
 
           {showNoIrasWarning ? (
             <div className="mt-5 rounded-2xl border border-line bg-surface-2 p-4">
@@ -331,12 +298,12 @@ export function IrasOnboarding() {
             <>
               <div className="mt-5">
                 <p className="eyebrow">
-                  {selectedDevice === "ios"
+                  {detectedDevice === "ios"
                     ? "No extension needed"
-                    : `${selectedDevice === "android" ? "Android" : "Desktop"} setup`}
+                    : `${detectedDevice === "android" ? "Android" : "Desktop"} setup`}
                 </p>
                 <ol className="mt-3 space-y-3">
-                  {DEVICE_STEPS[selectedDevice].map((step, index) => (
+                  {DEVICE_STEPS[detectedDevice].map((step, index) => (
                     <li key={step} className="flex items-start gap-3">
                       <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-semibold text-brand">
                         {index + 1}
@@ -349,7 +316,7 @@ export function IrasOnboarding() {
                 </ol>
               </div>
 
-              {selectedDevice === "desktop" && (
+              {detectedDevice === "desktop" && (
                 <div className="mt-4 flex flex-wrap gap-2">
                   {installUrl ? (
                     <a
@@ -367,7 +334,7 @@ export function IrasOnboarding() {
                 </div>
               )}
 
-              {selectedDevice === "android" && (
+              {detectedDevice === "android" && (
                 <div className="mt-4 flex flex-wrap gap-2">
                   <a
                     href={`${PLAY_STORE_SEARCH}Kiwi%20Browser`}
@@ -401,7 +368,7 @@ export function IrasOnboarding() {
                 </div>
               )}
 
-              {selectedDevice === "desktop" && (
+              {detectedDevice === "desktop" && (
                 <details className="mt-4 rounded-xl border border-line bg-surface-2/50 px-3.5 py-3">
                   <summary className="cursor-pointer text-xs font-medium text-ink">
                     Advanced: Manual Load Unpacked (developers / testers)
@@ -435,24 +402,8 @@ export function IrasOnboarding() {
                   onClick={startImport}
                   className="btn btn-primary"
                 >
-                  {selectedDevice === "ios" ? (
-                    <>
-                      <Upload className="h-4 w-4" />
-                      Open file import
-                    </>
-                  ) : (
-                    <>
-                      Open IRAS import
-                      <ChevronRight className="h-4 w-4" />
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowSlideshow(true)}
-                  className="btn btn-secondary"
-                >
-                  How it works (Visual Guide)
+                  Open IRAS sync steps
+                  <ArrowUpRight className="h-4 w-4" />
                 </button>
                 <button
                   type="button"
@@ -463,30 +414,17 @@ export function IrasOnboarding() {
                 </button>
               </div>
 
-              {selectedDevice === "ios" && (
-                <p className="mt-3 text-[11px] leading-5 text-muted">
-                  The current manual importer accepts an IUB Genex Bridge JSON
-                  export; it does not parse copied IRAS course tables.
-                </p>
-              )}
-              {selectedDevice === "android" &&
+              {detectedDevice === "android" &&
                 !IRAS_BRIDGE_CHROME_STORE_URL && (
                 <p className="mt-3 text-[11px] leading-5 text-muted">
                   The store listing is not configured yet. Use a desktop browser
-                  to install the preview build, or import an exported bridge
-                  file manually.
+                  to install the preview build and sync your IRAS account.
                 </p>
               )}
             </>
           )}
         </div>
       </section>
-      {showSlideshow && (
-        <IrasSetupSlideshow
-          device={selectedDevice}
-          onClose={() => setShowSlideshow(false)}
-        />
-      )}
     </div>
   );
 }

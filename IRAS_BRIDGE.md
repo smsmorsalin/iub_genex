@@ -1,6 +1,6 @@
 # IRAS Bridge — Design and Local Credential Notes
 
-**Status:** extension v0.4.3 implements a **direct sync** path that signs in to IRAS from the user's own PC, plus the earlier passive page-capture path. v0.4.0 adds credits by course group, prerequisites, and the program course catalogs so grades, local CGPA, attendance titles, and advisor views can be filled from the snapshot. v0.4.1 adds same-origin extension detection on IUB Genex pages without exposing IRAS data outside `/import`. v0.4.2 adds the fetched IRAS display name and student ID to the snapshot for display, fixes attendance to use the latest registered semester with class counts (including graded rows), and makes extension detection retry more patiently. v0.4.3 adds the classroom (`roomId`) to registered-course rows for the semester-wise Attendance table. Not live-tested in this repository with real credentials. Created by S. M. S. Morsalin. Unofficial, not affiliated with or endorsed by Independent University, Bangladesh (IUB).
+**Status:** extension v0.4.4 implements user-initiated **direct sync** from the extension popup. The old passive page-capture and manual JSON export/import paths are removed. v0.4.0 adds credits by course group, prerequisites, and the program course catalogs so grades, local CGPA, attendance titles, and advisor views can be filled from the snapshot. v0.4.1 adds same-origin extension detection on IUB Genex pages without exposing IRAS data outside `/import`. v0.4.2 adds the fetched IRAS display name and student ID to the snapshot for display, fixes attendance to use the latest registered semester with class counts (including graded rows), and makes extension detection retry more patiently. v0.4.3 adds the classroom (`roomId`) to registered-course rows for the semester-wise Attendance table. Not live-tested in this repository with real credentials. Created by S. M. S. Morsalin. Unofficial, not affiliated with or endorsed by Independent University, Bangladesh (IUB).
 
 ## Policy change: local-only credential handling
 
@@ -67,13 +67,7 @@ Direct sync (user-initiated, local PC only)
                │     │     and pushes live updates when session storage changes
                │     └─ app validates → auto-save to localStorage → grades merged
                │        → Routine / Grades / CGPA / Attendance / Advisor / Home
-               └─ popup: Export bridge JSON (manual fallback)
-
-Passive capture (still supported)
-  IRAS tab (student logged in normally)
-    ├─ page-hook.js (MAIN world): observes responses IRAS already loaded
-    ├─ content.js (isolated world): relays to service worker
-    └─ background.js → same sanitizer and storage path as above
+               └─ popup: user starts sync; no file export/upload
 ```
 
 No IUB Genex backend is involved. Browser host permissions are limited to `https://iras.iub.edu.bd/*` and `https://irasv1.iub.edu.bd/*`; the direct sync code only calls the fixed `https://iras.iub.edu.bd:8079` endpoints above.
@@ -162,4 +156,4 @@ The earlier request described passive capture only. If sending a follow-up, disc
 5. **Done (v0.4.2):** attendance selects the latest registered semester with class counts (including graded rows) and dedupes courses inside that semester; direct sync stores the whitelisted profile display name/student ID and shows it on Home, `/import`, and the extension popup; extension detection retries longer on onboarding and `/import`.
 6. **Done (v0.4.3):** `/attendance` is a clean semester-wise registered-courses table (code, name, section, room, time, attendance, %, grade) matching IRAS, with year/semester pickers and Load; registered rows capture `roomId` for the Room column.
 7. **Next:** test direct sync on the maintainer's own account in a real Chromium browser, including the new endpoints' live wrappers/shapes, check failure messages/timeouts/profile response, then reload the updated extension and refresh open IRAS/IUB Genex tabs.
-8. **Deferred:** faculty evaluation / registration status; mobile/Apple no-extension flow (planned: manual entry or transferring an exported bridge JSON from a supported desktop browser); moderation bot for community features (planned/documented only).
+8. **Deferred:** faculty evaluation / registration status; mobile/Apple IRAS sync (use a supported desktop browser); moderation bot for community features (planned/documented only).

@@ -269,7 +269,7 @@ export default function HomePage() {
                 {lastImportAt && (
                   <p className="inline-flex flex-wrap items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1 text-[11px] text-white/85 backdrop-blur">
                     <Clock className="h-3.5 w-3.5" />
-                    Last IRAS import:{" "}
+                    Last IRAS sync:{" "}
                     <span className="font-semibold text-white">
                       {formatDateTime(lastImportAt)}
                     </span>
@@ -544,7 +544,7 @@ export default function HomePage() {
           <section className="card animate-in p-5">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <p className="eyebrow">IRAS import</p>
+                <p className="eyebrow">IRAS sync</p>
                 <h2 className="mt-1 text-lg font-semibold tracking-tight text-ink">
                   Latest snapshot
                 </h2>

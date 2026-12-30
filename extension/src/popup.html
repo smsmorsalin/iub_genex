@@ -13,30 +13,21 @@
           <p class="eyebrow">Unofficial · own account</p>
           <h1>IUB Genex Bridge</h1>
         </div>
-        <span class="badge">Bridge 0.4.3</span>
       </header>
 
       <section class="sync" aria-labelledby="sync-title">
-        <h2 id="sync-title">Direct sync from this PC</h2>
+        <h2 id="sync-title">Sync your IRAS data</h2>
         <p class="hint">
-          Signs in to IRAS from this extension, fetches your own offered
-          courses, registered courses, grades, attendance counts, catalogue,
-          earned credits, prerequisites, and program course catalogs, and keeps
-          only the sanitized snapshot. Your Student ID and password are sent
-          only to iras.iub.edu.bd, stay in memory for this request, and are
-          never stored or logged. Official CGPA is dropped; CGPA is calculated
-          locally from grades and credits. Your IRAS display name and student
-          ID are kept in the local snapshot so Genex can show whose data it is.
-          Use at your own risk; IUB Genex is not affiliated with IUB.
+          Enter your own IRAS ID and password. They go directly to IRAS and are
+          not stored or sent to IUB Genex.
         </p>
 
         <form id="sync-form" autocomplete="off">
-          <label for="username">Student ID / IRAS username</label>
+          <label for="username">IRAS Student ID / username</label>
           <input
             id="username"
             name="username"
             type="text"
-            inputmode="email"
             autocomplete="off"
             autocapitalize="none"
             spellcheck="false"
@@ -58,75 +49,17 @@
             Sync from IRAS
           </button>
         </form>
-        <p id="sync-status" class="status" role="status"></p>
-        <p id="profile" class="hint">No IRAS profile synced yet.</p>
+
+        <p id="sync-status" class="status" role="status">
+          Offered courses can take 1–2 minutes. Keep this popup open.
+        </p>
+        <p id="profile" class="profile">No IRAS data synced yet.</p>
       </section>
 
-      <p class="note">
-        <strong>Or capture pages yourself:</strong> log in to IRAS normally,
-        then open the pages you want to share (offered courses, registration,
-        catalogue). This bridge reads only the responses IRAS already loaded.
+      <p class="next-step">
+        Keep the IUB Genex IRAS sync page open. Your sanitized snapshot appears
+        there automatically when sync finishes.
       </p>
-
-      <p class="hint">
-        Then open IUB Genex → IRAS import in this browser. The snapshot hands
-        over automatically, and an already-open import page updates by itself
-        when a sync finishes. If you just added or reloaded this extension,
-        refresh the IUB Genex tab once so it can reconnect. Export JSON below
-        is the manual fallback.
-      </p>
-
-      <section class="rows" aria-label="Captured datasets">
-        <div class="row">
-          <span>Offered courses</span>
-          <strong id="offered-count">0</strong>
-        </div>
-        <p id="offered-time" class="time">Not captured yet</p>
-
-        <div class="row">
-          <span>Registered courses</span>
-          <strong id="registered-count">0</strong>
-        </div>
-        <p id="registered-time" class="time">Not captured yet</p>
-
-        <div class="row">
-          <span>Catalogue (groups, advisor)</span>
-          <strong id="catalogue-count">0</strong>
-        </div>
-        <p id="catalogue-time" class="time">Not captured yet</p>
-
-        <div class="row">
-          <span>Credits by course group</span>
-          <strong id="credits-count">0</strong>
-        </div>
-        <p id="credits-time" class="time">Not captured yet</p>
-
-        <div class="row">
-          <span>Prerequisites</span>
-          <strong id="prerequisites-count">0</strong>
-        </div>
-        <p id="prerequisites-time" class="time">Not captured yet</p>
-
-        <div class="row">
-          <span>Course catalog (Foundation + Major)</span>
-          <strong id="catalog-count">0</strong>
-        </div>
-        <p id="catalog-time" class="time">Not captured yet</p>
-      </section>
-
-      <p class="hint">
-        Offered courses can take 1–2 minutes from IRAS. Keep this popup open
-        while a direct sync is running.
-      </p>
-
-      <div class="actions">
-        <button id="export" type="button" class="primary">
-          Export bridge JSON
-        </button>
-        <button id="clear" type="button" class="secondary">Clear</button>
-      </div>
-
-      <p id="status" class="status" role="status"></p>
     </main>
 
     <script type="module" src="popup.js"></script>

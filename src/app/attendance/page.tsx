@@ -39,7 +39,6 @@ import {
   normalizeCourseCode,
   type GradeValue,
 } from "@/lib/grades";
-import { OWNER_NAME, OWNER_STUDENT_ID } from "@/lib/site";
 
 const GRADE_SET = new Set<string>(GRADE_VALUES);
 const SEASON_ORDER = ["Spring", "Summer", "Autumn", "Fall", "Winter"];
@@ -320,7 +319,7 @@ export default function AttendancePage() {
       <PageHeader
         eyebrow="Academic tools"
         title="Attendance"
-        description="Your semester-wise registered courses with class counts and percentages in one clear view. Imported counts are an unofficial copy from your own IRAS snapshot."
+        description="Your semester-wise registered courses with class counts and percentages in one clear view. Synced counts are an unofficial copy from your own IRAS snapshot."
         actions={
           <>
             <span className="badge badge-warning">
@@ -356,7 +355,7 @@ export default function AttendancePage() {
                 Name
               </dt>
               <dd className="mt-0.5 break-words font-medium text-ink">
-                {profile?.studentName || OWNER_NAME}
+                {profile?.studentName || "Guest"}
               </dd>
             </div>
             <div>
@@ -364,7 +363,7 @@ export default function AttendancePage() {
                 Student ID
               </dt>
               <dd className="mt-0.5 break-words font-mono font-semibold text-ink">
-                {profile?.studentId || OWNER_STUDENT_ID}
+                {profile?.studentId || "Not synced"}
               </dd>
             </div>
             <div>
@@ -377,7 +376,7 @@ export default function AttendancePage() {
             </div>
             <div>
               <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">
-                Last IRAS import
+                Last IRAS sync
               </dt>
               <dd className="mt-0.5 flex items-center gap-1.5 text-ink">
                 <Clock className="h-3.5 w-3.5 shrink-0 text-muted" />
@@ -563,9 +562,9 @@ export default function AttendancePage() {
                 onClick={() => loadSemester(activeSelection)}
                 disabled={!ready}
                 className="btn btn-primary px-4 py-2 text-xs"
-                title="Replace displayed counts with the selected semester from your saved IRAS import"
+                title="Load the selected semester from your synced IRAS snapshot"
               >
-                <RefreshCw className="h-4 w-4" /> Sync from IRAS
+                <RefreshCw className="h-4 w-4" /> Load courses
               </button>
             </div>
           )}
@@ -592,11 +591,11 @@ export default function AttendancePage() {
             <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted">
               {semesterOptions.length > 0
                 ? "Choose the year and semester above, then click Load to show your attendance."
-                : "Import your IRAS snapshot from the extension, then come back here to load your semester courses."}
+                : "Sync your IRAS data from the extension, then come back here to load your semester courses."}
             </p>
             {semesterOptions.length === 0 && (
               <Link href="/import" className="btn btn-primary mt-4 text-xs">
-                <Download className="h-4 w-4" /> Go to IRAS import
+                <Download className="h-4 w-4" /> Go to IRAS sync
               </Link>
             )}
           </div>

@@ -88,7 +88,7 @@ export default function SettingsPage() {
           </h2>
           <p className="mt-1 text-xs leading-5 text-muted">
             Grades, attendance, calculator rows, feedback, and IRAS bridge
-            imports are stored only in this browser&apos;s local storage. There
+            snapshots are stored only in this browser&apos;s local storage. There
             is no account or server sync yet.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
@@ -100,7 +100,7 @@ export default function SettingsPage() {
               onClick={() => {
                 if (
                   window.confirm(
-                    "Clear saved grades, attendance, calculator, feedback, and IRAS import data from this device? This cannot be undone.",
+                    "Clear saved grades, attendance, calculator, feedback, and IRAS snapshot from this device? This cannot be undone.",
                   )
                 ) {
                   resetData();

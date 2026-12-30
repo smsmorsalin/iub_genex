@@ -463,17 +463,17 @@ export default function RoutinePage() {
             ? "Choose courses from your saved IRAS offers and compare clash-free weekly plans. Times use the observed day codes: Sat–Thu, with R = Thursday."
             : DEFAULT_SECTIONS.length > 0
               ? "Choose courses from the demo catalog and compare clash-free weekly plans. Times use the observed day codes: Sat–Thu, with R = Thursday."
-              : "Import your current offered sections from IRAS to build and download a course plan."
+              : "Sync your current offered sections from IRAS to build and download a course plan."
         }
         actions={
           <>
             <span className="badge badge-brand">
               <Sparkles className="h-3 w-3" />{" "}
               {importedBundle
-                ? `IRAS import · ${formatCapturedDate(importedBundle.capturedAt)}`
+                ? `IRAS sync · ${formatCapturedDate(importedBundle.capturedAt)}`
                 : DEFAULT_SECTIONS.length > 0
                   ? "Fictional demo sections"
-                  : "No IRAS sections imported"}
+                  : "No IRAS sections synced"}
             </span>
             <button
               type="button"
@@ -489,11 +489,11 @@ export default function RoutinePage() {
       {!importedBundle && DEFAULT_SECTIONS.length === 0 && (
         <section className="card-soft mb-5 flex flex-wrap items-center justify-between gap-3 p-4">
           <p className="text-xs leading-5 text-ink-2">
-            No live sections are saved in this browser yet. Import your own
-            IRAS snapshot to populate Course Planning.
+            No live sections are saved in this browser yet. Sync your own IRAS
+            snapshot to populate Course Planning.
           </p>
           <Link href="/import" className="btn btn-secondary px-3 py-2 text-xs">
-            Open IRAS import
+            Open IRAS sync
           </Link>
         </section>
       )}

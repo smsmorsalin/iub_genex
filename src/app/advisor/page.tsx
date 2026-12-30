@@ -108,7 +108,7 @@ export default function AdvisorPage() {
               </p>
               <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
                 <Clock className="h-3.5 w-3.5" />
-                Last IRAS import:{" "}
+                Last IRAS sync:{" "}
                 <span className="font-semibold text-ink-2">
                   {formatDateTime(importedAt ?? bundle.capturedAt)}
                 </span>
@@ -376,7 +376,7 @@ export default function AdvisorPage() {
                   href="/import"
                   className="btn btn-secondary px-3 py-2 text-xs"
                 >
-                  IRAS import <ArrowUpRight className="h-3.5 w-3.5" />
+                  IRAS sync <ArrowUpRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
             </section>
@@ -447,7 +447,7 @@ export default function AdvisorPage() {
           <ComingSoon
             icon={<UserRound className="h-8 w-8" />}
             title="Advisor directory is planned"
-            description="Official directory details (designation, department, email, office) will be added only from official iub.ac.bd pages, with a clear source and verification date. Once you save an IRAS snapshot, advisor names, degree requirements, earned credits by group, prerequisites, and the program course catalog appear here from your own snapshot."
+            description="Official directory details (designation, department, email, office) will be added only from official iub.ac.bd pages, with a clear source and verification date. Once the extension syncs a snapshot, advisor names, degree requirements, earned credits by group, prerequisites, and the program course catalog appear here from your own snapshot."
             bullets={[
               "Name, designation, department, email, and office from official IUB pages.",
               "Every entry shows its source link and a last-checked date.",
@@ -457,7 +457,7 @@ export default function AdvisorPage() {
           />
           <div className="mt-5 flex justify-center">
             <Link href="/import" className="btn btn-secondary">
-              Open IRAS import <ArrowUpRight className="h-4 w-4" />
+              Open IRAS sync <ArrowUpRight className="h-4 w-4" />
             </Link>
           </div>
         </>
