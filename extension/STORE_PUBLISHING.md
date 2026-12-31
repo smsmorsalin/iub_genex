@@ -2,16 +2,16 @@
 
 ## Extension files
 
-- Store upload ZIP: `extension/release/iub-genex-bridge-0.4.4.zip`
-- Preview download served by the app: `/downloads/iub-genex-bridge-0.4.4.zip`
+- Store upload ZIP: `extension/release/iub-genex-bridge-0.4.5.zip`
+- Preview download served by the app: `/downloads/iub-genex-bridge-0.4.5.zip`
 - Privacy policy URL after deployment: `https://iub-genex.smsmorsalin.workers.dev/privacy`
 
-The preview ZIP extracts into one `iub-genex-bridge-0.4.4` folder containing `manifest.json`, `icons/`, and `src/`. It is not a one-click install. To test it, download and extract it, open `chrome://extensions` or `edge://extensions`, enable Developer mode, choose **Load unpacked**, and select that extracted folder. The store upload ZIP keeps `manifest.json` at the archive root for store submission.
+The preview ZIP extracts into one `iub-genex-bridge-0.4.5` folder containing `manifest.json`, `icons/`, and `src/`. It is not a one-click install. To test it, download and extract it, open `chrome://extensions` or `edge://extensions`, enable Developer mode, choose **Load unpacked**, and select that extracted folder. The store upload ZIP keeps `manifest.json` at the archive root for store submission.
 
 ## Upload to Chrome Web Store
 
 1. Sign in to the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole).
-2. Choose **Add new item** and upload `extension/release/iub-genex-bridge-0.4.4.zip`.
+2. Choose **Add new item** and upload `extension/release/iub-genex-bridge-0.4.5.zip`.
 3. Complete the listing, upload screenshots, and use `extension/icons/icon128.png` as the listing icon.
 4. Enter the privacy policy URL above. Declare the extension purpose, permissions, and data handling accurately.
 5. Submit for review. After approval, copy the published listing URL.

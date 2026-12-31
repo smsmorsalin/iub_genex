@@ -2,6 +2,6 @@ export function getIrasSetupCompletedStepCount(
   extensionDetected: boolean,
   hasSnapshot: boolean,
 ): number {
-  if (hasSnapshot) return 6;
-  return extensionDetected ? 5 : 0;
+  if (!extensionDetected) return 0;
+  return hasSnapshot ? 6 : 5;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -45,6 +45,10 @@ import {
   summarizeIrasBundle,
   type IrasBridgeBundle,
 } from "@/lib/iras";
+import {
+  applyIrasBridgeBundle,
+  requestIrasBridgeBundle,
+} from "@/lib/iras-extension";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
 
 type Step = {
@@ -145,6 +149,73 @@ export default function HomePage() {
   );
   const irasProfile = irasBundle?.profile ?? null;
   const lastImportAt = importedAt ?? irasBundle?.capturedAt ?? null;
+  const [irasSyncing, setIrasSyncing] = useState(false);
+  const [irasSyncNotice, setIrasSyncNotice] = useState<{
+    text: string;
+    tone: "success" | "warning" | "danger" | "muted";
+  } | null>(null);
+
+  async function handleManualIrasSync() {
+    if (irasSyncing) return;
+    setIrasSyncing(true);
+    setIrasSyncNotice({
+      tone: "muted",
+      text: "Checking the Bridge extension for your latest IRAS snapshot...",
+    });
+    try {
+      const response = await requestIrasBridgeBundle();
+      if (response.status !== "ok") {
+        setIrasSyncNotice({
+          tone: response.status === "unavailable" ? "warning" : "muted",
+          text: response.message,
+        });
+        return;
+      }
+
+      const applied = applyIrasBridgeBundle(
+        response.bundle,
+        irasBundle?.capturedAt ?? null,
+      );
+      switch (applied.status) {
+        case "saved":
+          setIrasSyncNotice({
+            tone: "success",
+            text:
+              applied.warnings.length > 0
+                ? "Latest IRAS data synced from the extension. Some optional fields were unavailable; the available snapshot is saved."
+                : "Latest IRAS data synced from the extension and saved on this device.",
+          });
+          break;
+        case "up-to-date":
+          setIrasSyncNotice({
+            tone: "muted",
+            text: "Your latest IRAS snapshot is already saved on this device.",
+          });
+          break;
+        case "older":
+          setIrasSyncNotice({
+            tone: "warning",
+            text: "The extension has an older snapshot than the one saved here. Nothing was replaced.",
+          });
+          break;
+        case "empty":
+        case "invalid":
+        case "storage-error":
+          setIrasSyncNotice({
+            tone: applied.status === "empty" ? "muted" : "danger",
+            text: applied.message,
+          });
+          break;
+      }
+    } catch {
+      setIrasSyncNotice({
+        tone: "danger",
+        text: "Could not read the extension response. Refresh this page and try again.",
+      });
+    } finally {
+      setIrasSyncing(false);
+    }
+  }
 
   const courses = Array.isArray(storedCourses) ? storedCourses : DEFAULT_COURSES;
   const attendance = Array.isArray(storedAttendance)
@@ -241,13 +312,17 @@ export default function HomePage() {
               Everything runs on deterministic rules and stays in this browser.
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-2.5">
-              <Link
-                href="/import"
-                className="btn border border-white/25 bg-white/10 text-white backdrop-blur hover:bg-white/15"
+              <button
+                type="button"
+                onClick={() => void handleManualIrasSync()}
+                disabled={irasSyncing}
+                className="btn border border-white/25 bg-white/10 text-white backdrop-blur hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-70"
               >
-                <RefreshCw className="h-4 w-4" />
-                Sync IRAS data
-              </Link>
+                <RefreshCw
+                  className={`h-4 w-4 ${irasSyncing ? "animate-spin" : ""}`}
+                />
+                {irasSyncing ? "Syncing IRAS data..." : "Sync IRAS data"}
+              </button>
               <Link
                 href="/routine"
                 className="btn bg-white text-[#4338ca] shadow-lg hover:bg-white/90"
@@ -263,6 +338,23 @@ export default function HomePage() {
                 Open CGPA calculator
               </Link>
             </div>
+            {irasSyncNotice && (
+              <p
+                role="status"
+                className={[
+                  "mt-3 max-w-xl rounded-xl border px-3 py-2 text-[11px] leading-5 backdrop-blur",
+                  irasSyncNotice.tone === "success"
+                    ? "border-emerald-200/40 bg-emerald-300/15 text-white"
+                    : irasSyncNotice.tone === "warning"
+                      ? "border-amber-200/40 bg-amber-300/15 text-amber-50"
+                      : irasSyncNotice.tone === "danger"
+                        ? "border-red-200/40 bg-red-300/15 text-red-50"
+                        : "border-white/20 bg-white/10 text-white/90",
+                ].join(" ")}
+              >
+                {irasSyncNotice.text}
+              </p>
+            )}
             {(lastImportAt || irasProfile) && (
               <div className="mt-4 flex flex-wrap items-center gap-2">
                 {lastImportAt && (

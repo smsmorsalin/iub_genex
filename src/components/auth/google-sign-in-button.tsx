@@ -5,7 +5,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 
 export function GoogleSignInButton({
   nextPath = "/",
-  label = "Continue with Google",
+  label = "Login with Gmail",
 }: {
   nextPath?: string;
   label?: string;
@@ -20,7 +20,7 @@ export function GoogleSignInButton({
         className="btn btn-primary"
       >
         <LogIn className="h-4 w-4" />
-        {busy ? "Opening Google..." : label}
+        {busy ? "Opening Gmail..." : label}
       </button>
       <p className="text-[11px] leading-4 text-muted">
         Only verified{" "}

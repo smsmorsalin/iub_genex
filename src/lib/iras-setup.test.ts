@@ -6,8 +6,12 @@ describe("getIrasSetupCompletedStepCount", () => {
     expect(getIrasSetupCompletedStepCount(true, false)).toBe(5);
   });
 
-  it("marks every step complete when a snapshot is saved", () => {
-    expect(getIrasSetupCompletedStepCount(false, true)).toBe(6);
+  it("marks every step complete only when the extension is detected and a snapshot is saved", () => {
+    expect(getIrasSetupCompletedStepCount(true, true)).toBe(6);
+  });
+
+  it("resets the checklist when the extension is removed even if an old snapshot is saved", () => {
+    expect(getIrasSetupCompletedStepCount(false, true)).toBe(0);
   });
 
   it("leaves all steps pending before setup", () => {

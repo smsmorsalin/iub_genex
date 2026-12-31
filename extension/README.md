@@ -8,7 +8,7 @@ Created by S. M. S. Morsalin.
 
 Two ways to load your own data, both ending in the same sanitized snapshot:
 
-### Direct sync from this PC (v0.4.4)
+### Direct sync from this PC (v0.4.5)
 
 - Open the extension popup, enter your own IRAS Student ID/username and password, and click **Sync from IRAS**. The app snapshot updates automatically in the same browser.
 - The extension service worker signs in to `https://iras.iub.edu.bd:8079` using the same request shape as the IRAS web client, reads your profile to get your student ID and display name, then fetches your own offered courses, registered courses, catalogue, credits by course group, prerequisites, and Foundation/Major program course catalogs over HTTPS. Official IRAS CGPA is dropped by the sanitizer; the sanitized snapshot keeps only the profile display name and student ID so IUB Genex can show whose data was fetched. Row-level IDs, email, address, photo, NID, and other fields are dropped.
@@ -19,9 +19,9 @@ Two ways to load your own data, both ending in the same sanitized snapshot:
 
 ### Handing data to IUB Genex
 
-Keep **IUB Genex → IRAS sync** (`/import`) open in the same browser. After **Sync from IRAS** finishes, `app-bridge.js` hands the sanitized snapshot to the page through same-origin `window.postMessage` and the app saves it automatically in that browser's `localStorage`. No file export or upload is used.
+Keep **IUB Genex → IRAS sync** (`/import`) open in the same browser, or use the **Sync IRAS data** button on the Home page to request the latest snapshot manually. After **Sync from IRAS** finishes, `app-bridge.js` hands the sanitized snapshot to the page through same-origin `window.postMessage` and the app saves it automatically in that browser's `localStorage`. No file export or upload is used. If the extension has no synced data, the app leaves its saved snapshot and last-sync time unchanged.
 
-The bridge content script loads at `document_start` on these origins, listed in `manifest.json`. On any listed IUB Genex page, it answers a same-origin presence probe without reading or returning IRAS data; the first-visit setup uses that response to skip extension-install instructions. It only reads and returns the sanitized snapshot on `/import`:
+The bridge content script loads at `document_start` on these origins, listed in `manifest.json`. On any listed IUB Genex page, it answers a same-origin presence probe and returns the sanitized snapshot only when that page requests it (for example, the Home sync button). It does not expose data to other origins:
 
 - `http://localhost/*` (any local port)
 - `http://127.0.0.1/*`
@@ -70,7 +70,7 @@ After updating extension files, reload the unpacked extension in `chrome://exten
 extension/
   manifest.json          Manifest V3; host access limited to IRAS and listed IUB Genex origins
   src/
-    app-bridge.js        isolated content script: reports installation on listed app pages; only hands data to /import via same-origin window.postMessage
+    app-bridge.js        isolated content script: reports installation and responds to sanitized snapshot requests on listed app pages via same-origin window.postMessage
     background.js        direct IRAS sync; stores only sanitized arrays in chrome.storage.session; builds bundle on request
     sync.mjs             local direct-sync helpers: IRAS client AES password encryption, token/student-ID extraction, fixed endpoint builder
     sanitize.mjs         strict whitelist functions for profile and all synced datasets and the v2 bundle builder
@@ -87,7 +87,7 @@ extension/
 - IRAS rejects direct API requests that do not carry its own site as `Referer`. A `declarativeNetRequestWithHostAccess` rule sets `Referer: https://irasv1.iub.edu.bd/` only on this extension's `xmlhttprequest`/`other` calls to `https://iras.iub.edu.bd:8079/`; it does not add credentials, open new hosts, or touch normal browsing requests.
 - No background polling or repeated calls to IRAS. Requests run only after the user starts a sync from the popup.
 - The handed-over bundle contains only the whitelisted fields listed above, including the profile display name/student ID shown in the app. Keep it local and clear browser data on shared devices.
-- `app-bridge.js` reports installation to same-origin presence probes on listed IUB Genex pages without reading IRAS data. It only hands sanitized data to `/import`, replies to requests from the page, and posts responses/updates to that page's own origin. No server or cross-origin transfer is involved. `chrome.storage.session` access is extended to extension content scripts only so this same-origin live update can fire; web pages still cannot read extension storage directly.
+- `app-bridge.js` reports installation to same-origin presence probes on listed IUB Genex pages and hands the sanitized snapshot to listed IUB Genex pages when requested by the app's sync action (or live `/import` updates), replying only to the page's own origin. No server or cross-origin transfer is involved. `chrome.storage.session` access is extended to extension content scripts only so this same-origin live update can fire; web pages still cannot read extension storage directly.
 - Never commit real credentials, tokens, or IRAS snapshots; use fictional fixtures in tests.
 - Close the browser to clear the extension's temporary session data, and clear the app's local data on shared devices.
 - The app's local storage is readable by scripts running on the app origin. A compromised app origin or browser profile can expose imported academic data; the extension handoff does not provide an XSS security boundary.

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "IUB Genex Bridge (unofficial)",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "description": "Syncs your own IRAS data from the extension popup and sends a sanitized snapshot to IUB Genex. Unofficial; use at your own risk.",
   "icons": {
     "16": "icons/icon16.png",

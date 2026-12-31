@@ -12,8 +12,12 @@
 
   let hasConnected = false;
 
-  function onImportPage() {
-    return /^\/import(\/|$)/.test(window.location.pathname);
+  function extensionAlive() {
+    try {
+      return Boolean(chrome?.runtime?.id);
+    } catch {
+      return false;
+    }
   }
 
   async function readBundle() {
@@ -36,14 +40,13 @@
     return null;
   }
 
-  // Keep an open /import tab in sync when direct sync finishes. No network;
-  // same-origin message only.
+  // Keep open IUB Genex pages in sync when direct sync finishes. No network;
+  // same-origin message only. The app decides whether/when to consume updates.
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (
       areaName !== "session" ||
       !changes[STORAGE_KEY] ||
-      !hasConnected ||
-      !onImportPage()
+      !hasConnected
     ) {
       return;
     }
@@ -69,6 +72,7 @@
   window.addEventListener("message", (event) => {
     if (event.source !== window) return;
     if (event.origin !== window.location.origin) return;
+    if (!extensionAlive()) return;
 
     const message = event.data;
     if (
@@ -94,8 +98,6 @@
       );
       return;
     }
-
-    if (!onImportPage()) return;
 
     (async () => {
       let payload;

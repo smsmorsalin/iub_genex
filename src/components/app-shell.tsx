@@ -29,7 +29,6 @@ import { OWNER_PORTFOLIO_URL } from "@/lib/site";
 import { IrasOnboarding } from "@/components/iras-onboarding";
 import { ThemeCycleButton, ThemeProvider } from "@/components/theme";
 import { useAuth } from "@/components/auth/auth-provider";
-import { CornerAuthButton } from "@/components/auth/corner-auth-button";
 import {
   canAccessModeratorPortal,
   isOwner,
@@ -357,7 +356,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                         disabled={busy}
                         className="btn btn-secondary h-9 px-3 text-[11px]"
                       >
-                        <LogOut className="h-3.5 w-3.5" /> Sign out
+                        <LogOut className="h-3.5 w-3.5" />
+                        {busy ? "Signing out..." : "Logout"}
                       </button>
                     </>
                   )}
@@ -366,10 +366,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                       type="button"
                       onClick={() => void signIn(pathname || "/")}
                       disabled={busy}
-                      className="btn btn-secondary h-9 px-3 text-[11px]"
+                      className="btn btn-primary h-9 px-3 text-[11px]"
                     >
                       <LogIn className="h-3.5 w-3.5" />
-                      {busy ? "Opening..." : "IUB sign in"}
+                      {busy ? "Opening Gmail..." : "Login with Gmail"}
                     </button>
                   )}
                   {status === "unauthorized" && (
@@ -383,7 +383,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                         disabled={busy}
                         className="btn btn-secondary h-9 px-3 text-[11px]"
                       >
-                        <LogOut className="h-3.5 w-3.5" /> Sign out
+                        <LogOut className="h-3.5 w-3.5" />
+                        {busy ? "Signing out..." : "Logout"}
                       </button>
                     </>
                   )}
@@ -425,7 +426,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           </main>
         </div>
         <IrasOnboarding />
-        <CornerAuthButton />
       </div>
     </ThemeProvider>
   );

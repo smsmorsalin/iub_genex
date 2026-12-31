@@ -49,8 +49,9 @@ export default function PrivacyPage() {
           </h2>
           <p className="mt-1 text-sm leading-6 text-muted">
             The sanitized snapshot is temporarily held in the extension&apos;s
-            browser session storage. When you open IUB Genex&apos;s import page,
-            the extension passes it to that page within the same browser. The
+            browser session storage. When you request a sync in IUB Genex
+            (using the Home sync button or the import page), the extension
+            passes it to that page within the same browser. The
             app saves the snapshot and derived grade records in this
             browser&apos;s local storage; the sync does not upload the academic
             snapshot to an IUB Genex server. Browser storage can be read by

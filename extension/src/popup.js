@@ -4,6 +4,21 @@ const passwordInput = document.getElementById("password");
 const syncButton = document.getElementById("sync");
 const syncStatus = document.getElementById("sync-status");
 const profileLine = document.getElementById("profile");
+const versionBadge = document.getElementById("extension-version");
+
+function showExtensionVersion() {
+  try {
+    const version = chrome.runtime.getManifest().version;
+    if (version && versionBadge) {
+      versionBadge.textContent = `v${version}`;
+      versionBadge.title = `IUB Genex Bridge v${version}`;
+    }
+  } catch {
+    // Manifest metadata is unavailable only if the extension context is gone.
+  }
+}
+
+showExtensionVersion();
 
 function setSyncStatus(message, success = false) {
   syncStatus.textContent = message;

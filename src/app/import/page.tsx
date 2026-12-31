@@ -8,9 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import Link from "next/link";
 import {
-  ArrowUpRight,
   Check,
   Circle,
   Clock,
@@ -24,22 +22,20 @@ import { PageHeader } from "@/components/page-header";
 import { formatDateTime } from "@/lib/datetime";
 import { detectEnvironment } from "@/lib/detect-environment";
 import {
-  buildIrasGradeCandidates,
   parseIrasBridgeBundle,
-  replaceIrasGrades,
   summarizeIrasBundle,
   type IrasBridgeBundle,
 } from "@/lib/iras";
-import { getIrasSetupCompletedStepCount } from "@/lib/iras-setup";
 import {
-  notifyStoredStateUpdated,
-  STORAGE_KEYS,
-  useStoredState,
-} from "@/lib/storage";
+  applyIrasBridgeBundle,
+  requestIrasBridgeBundle,
+} from "@/lib/iras-extension";
+import { getIrasSetupCompletedStepCount } from "@/lib/iras-setup";
+import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
 
 type BridgeStatus = "checking" | "connected" | "unavailable";
 
-const EXTENSION_ZIP = "/downloads/iub-genex-bridge-0.4.4.zip";
+const EXTENSION_ZIP = "/downloads/iub-genex-bridge-0.4.5.zip";
 
 const OS_LABELS = {
   windows: "Windows",
@@ -127,16 +123,22 @@ export default function IrasImportPage() {
   const [environment, setEnvironment] = useState<
     ReturnType<typeof detectEnvironment> | null
   >(null);
-  const [storedBundle, setStoredBundle, ready] = useStoredState<
-    IrasBridgeBundle | null
-  >(STORAGE_KEYS.irasBundle, null);
-  const [importedAt, setImportedAt] = useStoredState<string | null>(
+  const [storedBundle, , ready] = useStoredState<IrasBridgeBundle | null>(
+    STORAGE_KEYS.irasBundle,
+    null,
+  );
+  const [importedAt] = useStoredState<string | null>(
     STORAGE_KEYS.irasImportedAt,
     null,
   );
   const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus>("checking");
   const [bridgeMessage, setBridgeMessage] = useState("");
   const [probeVersion, setProbeVersion] = useState(0);
+  const [manualSyncing, setManualSyncing] = useState(false);
+  const [manualSyncNotice, setManualSyncNotice] = useState<{
+    text: string;
+    tone: "success" | "warning" | "danger" | "muted";
+  } | null>(null);
   const savedCapturedAtRef = useRef<string | null>(null);
 
   const savedResult = useMemo(
@@ -181,68 +183,108 @@ export default function IrasImportPage() {
 
   const applyBridgeBundle = useCallback(
     (input: unknown) => {
-      const result = parseIrasBridgeBundle(input);
-      if (!result.ok) {
-        setBridgeMessage(
-          "The extension returned data that did not pass validation. Try syncing again.",
-        );
-        return;
-      }
-
-      const nextSummary = summarizeIrasBundle(result.bundle);
-      const nextRowCount =
-        nextSummary.offeredSections +
-        nextSummary.registeredCourses +
-        nextSummary.catalogueRows +
-        nextSummary.courseGroupCreditRows +
-        nextSummary.prerequisiteRows +
-        nextSummary.catalogCourses;
-      if (nextRowCount === 0) {
-        setBridgeMessage(
-          "The extension is connected. Open its popup, enter your own IRAS ID and password, and choose Sync from IRAS.",
-        );
-        return;
-      }
-
-      if (savedCapturedAtRef.current === result.bundle.capturedAt) {
-        setBridgeMessage("Your latest IRAS snapshot is already up to date.");
-        return;
-      }
-
-      const importedTime = new Date().toISOString();
-      try {
-        window.localStorage.setItem(
-          STORAGE_KEYS.irasBundle,
-          JSON.stringify(result.bundle),
-        );
-        window.localStorage.setItem(
-          STORAGE_KEYS.irasImportedAt,
-          JSON.stringify(importedTime),
-        );
-        const gradeBuild = buildIrasGradeCandidates(result.bundle);
-        window.localStorage.setItem(
-          STORAGE_KEYS.grades,
-          JSON.stringify(replaceIrasGrades(gradeBuild.candidates)),
-        );
-        notifyStoredStateUpdated(STORAGE_KEYS.irasBundle);
-      } catch {
-        setBridgeMessage(
-          "This browser could not save the IRAS snapshot. Check that site storage is enabled, then sync again.",
-        );
-        return;
-      }
-
-      savedCapturedAtRef.current = result.bundle.capturedAt;
-      setStoredBundle(result.bundle);
-      setImportedAt(importedTime);
-      setBridgeMessage(
-        result.warnings.length > 0
-          ? "Sync finished. Some optional IRAS fields were unavailable; the available snapshot is saved."
-          : "Sync complete. Your IRAS snapshot is saved in this browser.",
+      const result = applyIrasBridgeBundle(
+        input,
+        savedCapturedAtRef.current,
       );
+      switch (result.status) {
+        case "saved":
+          savedCapturedAtRef.current = result.bundle.capturedAt;
+          setBridgeMessage(
+            result.warnings.length > 0
+              ? "Sync finished. Some optional IRAS fields were unavailable; the available snapshot is saved."
+              : "Sync complete. Your IRAS snapshot is saved in this browser.",
+          );
+          break;
+        case "up-to-date":
+          setBridgeMessage("Your latest IRAS snapshot is already up to date.");
+          break;
+        case "older":
+          setBridgeMessage(
+            "The extension snapshot is older than the snapshot already saved here. Nothing was replaced.",
+          );
+          break;
+        case "empty":
+          setBridgeMessage(
+            "The extension is connected. Open its popup, enter your own IRAS ID and password, and choose Sync from IRAS.",
+          );
+          break;
+        case "invalid":
+        case "storage-error":
+          setBridgeMessage(result.message);
+          break;
+      }
     },
-    [setImportedAt, setStoredBundle],
+    [],
   );
+
+  async function handleManualIrasSync() {
+    if (manualSyncing) return;
+    setManualSyncing(true);
+    setManualSyncNotice({
+      tone: "muted",
+      text: "Checking the Bridge extension for your latest IRAS snapshot...",
+    });
+    try {
+      const response = await requestIrasBridgeBundle();
+      if (response.status === "unavailable") {
+        setBridgeStatus("unavailable");
+      } else if (response.status === "ok" || response.status === "empty") {
+        setBridgeStatus("connected");
+      }
+      if (response.status !== "ok") {
+        setManualSyncNotice({
+          tone: response.status === "unavailable" ? "warning" : "muted",
+          text: response.message,
+        });
+        return;
+      }
+
+      const applied = applyIrasBridgeBundle(
+        response.bundle,
+        savedCapturedAtRef.current,
+      );
+      switch (applied.status) {
+        case "saved":
+          savedCapturedAtRef.current = applied.bundle.capturedAt;
+          setManualSyncNotice({
+            tone: "success",
+            text:
+              applied.warnings.length > 0
+                ? "Latest IRAS data synced from the extension. Some optional fields were unavailable; the available snapshot is saved."
+                : "Latest IRAS data synced from the extension and saved on this device.",
+          });
+          break;
+        case "up-to-date":
+          setManualSyncNotice({
+            tone: "muted",
+            text: "Your latest IRAS snapshot is already saved on this device.",
+          });
+          break;
+        case "older":
+          setManualSyncNotice({
+            tone: "warning",
+            text: "The extension has an older snapshot than the one saved here. Nothing was replaced.",
+          });
+          break;
+        case "empty":
+        case "invalid":
+        case "storage-error":
+          setManualSyncNotice({
+            tone: applied.status === "empty" ? "muted" : "danger",
+            text: applied.message,
+          });
+          break;
+      }
+    } catch {
+      setManualSyncNotice({
+        tone: "danger",
+        text: "Could not read the extension response. Refresh this page and try again.",
+      });
+    } finally {
+      setManualSyncing(false);
+    }
+  }
 
   useEffect(() => {
     if (!ready) return;
@@ -412,7 +454,8 @@ export default function IrasImportPage() {
             </h2>
             <p className="mt-1 text-xs text-muted">
               Steps 1–5 complete automatically when this page detects the
-              extension. Step 6 completes when your snapshot arrives.
+              extension. If the extension is removed or disabled, the checklist
+              resets. Step 6 completes when your snapshot arrives.
             </p>
           </div>
           <button
@@ -492,7 +535,7 @@ export default function IrasImportPage() {
           >
             Choose <strong>Load unpacked</strong> and select the extracted
             <code className="mx-1 rounded bg-surface-2 px-1 py-0.5">
-              iub-genex-bridge-0.4.4
+              iub-genex-bridge-0.4.5
             </code>
             folder containing <code>manifest.json</code>. When detected, steps
             1–5 turn green.
@@ -579,9 +622,36 @@ export default function IrasImportPage() {
             <StatTile label="Catalog courses" value={summary.catalogCourses} />
           </div>
 
-          <Link href="/routine" className="btn btn-primary mt-4">
-            Open Course Planning <ArrowUpRight className="h-4 w-4" />
-          </Link>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void handleManualIrasSync()}
+              disabled={manualSyncing}
+              className="btn btn-primary"
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${manualSyncing ? "animate-spin" : ""}`}
+              />
+              {manualSyncing ? "Syncing latest data..." : "Sync latest data"}
+            </button>
+          </div>
+          {manualSyncNotice && (
+            <p
+              role="status"
+              className={[
+                "mt-3 rounded-xl border px-3 py-2 text-[11px] leading-5",
+                manualSyncNotice.tone === "success"
+                  ? "border-[color-mix(in_srgb,var(--success)_26%,transparent)] bg-[color-mix(in_srgb,var(--success)_8%,transparent)] text-ink-2"
+                  : manualSyncNotice.tone === "warning"
+                    ? "border-[color-mix(in_srgb,var(--warning)_30%,transparent)] bg-[color-mix(in_srgb,var(--warning)_8%,transparent)] text-ink-2"
+                    : manualSyncNotice.tone === "danger"
+                      ? "border-[color-mix(in_srgb,var(--danger)_30%,transparent)] bg-[color-mix(in_srgb,var(--danger)_8%,transparent)] text-danger"
+                      : "border-line bg-surface-2/60 text-muted",
+              ].join(" ")}
+            >
+              {manualSyncNotice.text}
+            </p>
+          )}
         </section>
       )}
 
