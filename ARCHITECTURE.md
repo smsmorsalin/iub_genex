@@ -1,6 +1,6 @@
 # IUB Genex — Architecture Plan
 
-**Status:** proposal for a planned, unofficial student project. This document describes a possible design; it does not describe deployed systems or imply IUB approval. Confirm current academic rules and obtain explicit authorization before any university-system integration.
+**Status:** implementation notes for an unofficial student project. The academic workspace is local-first in the browser; the optional community backend uses Supabase Auth + PostgreSQL + RLS called directly from the browser with the publishable/anon key. Nothing here implies IUB approval. Confirm current academic rules and obtain explicit authorization before any university-system integration.
 
 ## Goals and non-goals
 
@@ -19,33 +19,34 @@
 - AI as a source of academic calculations, policy, or authoritative answers.
 - Collecting unnecessary sensitive or identifying information.
 
-## Proposed architecture
+## Current architecture
 
-Start with a **modular monolith**: one web application with clear internal modules, a managed relational database when persistent accounts are needed, and optional managed background jobs. This provides a straightforward deployment and a path to evolve without prematurely operating many services.
+The app is a **modular Next.js monolith** prerendered and deployed as a Cloudflare Worker through OpenNext, with no custom server API. Academic data stays in browser `localStorage`. Optional community modules call Supabase directly from the browser using the public publishable/anon key; Supabase enforces authorization in PostgreSQL RLS policies, explicit-column safe views, and RPC functions. The optional Bridge extension talks only to fixed IRAS endpoints for the user's own account and never sends IRAS credentials/tokens to the app or Supabase.
 
 ```text
 Student browser
+    |-- Local-first academic workspace (localStorage)
+    |     |-- Deterministic CGPA / routine / advice / attendance rules
+    |     |-- IRAS snapshot exported by the optional extension
     |
-    | HTTPS
+    |-- Optional community modules (verified @iub.edu.bd Google OAuth)
+    |     |
+    |     +---- HTTPS (publishable/anon key only) ----> Supabase
+    |             |-- Auth (Google provider)
+    |             |-- PostgreSQL + RLS
+    |             |     |-- Profiles, roles, granular moderator permissions
+    |             |     |-- Ideas, comments, votes, reports
+    |             |     |-- Anonymous faculty reviews + private identity map
+    |             |     |-- Reference data, feedback, audit logs, metrics
+    |             |-- Safe views + security-definer RPC validation
+    |
+    |-- Optional browser error monitoring (Sentry, scrubbed, off by default)
+    |
     v
-Web application / API
-    |-- Identity and session checks
-    |-- Course planner and deterministic rules
-    |-- Student-owned data
-    |-- Verified public information
-    |-- Moderation and community features (later)
-    |-- Optional AI adapter (later; non-authoritative)
-    |
-    +---- Managed PostgreSQL
-    |       |-- Private student records
-    |       |-- Shared reference data
-    |       |-- Moderated public content
-    |
-    +---- Bounded background queue (only for slow/retryable work)
-            |-- PDFs, notifications, or optional AI summaries
+Cloudflare edge (Worker static/prerendered app, optional Access/WAF)
 ```
 
-The first-build stack is chosen in [README.md](./README.md): Next.js with TypeScript, Tailwind CSS, Supabase, and free managed hosting. These are starting decisions, revisited if free-tier limits, terms, costs, or privacy needs change. Before launch, compare current costs, region and data handling, backup and restore support, and availability. Core academic rules stay framework-independent so a provider change is not a rewrite.
+IRAS credentials and tokens remain only in extension memory for a user-initiated sync and go only to `iras.iub.edu.bd`. There is no server-side IRAS proxy or credential storage. The stack is described in [README.md](./README.md). Core academic rules stay framework-independent so a provider change is not a rewrite.
 
 ## Main design boundaries
 
@@ -65,12 +66,13 @@ Keep module interfaces explicit, even while the modules share one deployment:
 
 | Class | Examples | Access rule |
 |---|---|---|
-| Student-private | Course history, personal plans, preferences, self-recorded attendance | Only the authenticated owner and narrowly authorized support functions |
-| Shared reference | Verified course data, policy citations, event details | Readable as published; changes restricted to trusted maintainers |
-| Community content | Reviews, ideas, comments, reports | Public only after applicable moderation and privacy rules |
-| Operational | Security events, job status, aggregated service metrics | Restricted; exclude grades, tokens, and unnecessary message contents |
+| Student-private (local) | Course history, personal plans, preferences, self-recorded attendance, IRAS snapshot | Stored in the user's browser only; never uploaded to Supabase; clears on shared-device reset |
+| Shared reference | Community department/faculty/course/advisor entries with source notes | Readable by verified IUB users when published; edits require owner or explicit `faculty.edit` / `advisors.edit` permission |
+| Community content | Reviews, ideas, comments, idea/faculty star votes, reports, feedback | Pending until moderation; public views omit emails/UUIDs and reviewer identity; faculty ranking view is public but exposes only published faculty/course/aggregate vote counts; reports only for authorized resolvers |
+| Account/role metadata | Profile display name/avatar, roles, granular permissions, assignments | Self/owner reads; writes are RPC-only with owner checks and audit logs |
+| Operational | Security/system events, admin activity logs, aggregate metrics | Owner or narrowly permitted readers; `system_events` has no browser insert path |
 
-Use stable internal identifiers. Do not treat a student number or email address as a public identifier. Keep private records logically distinct from published community data; never expose private planning data by joining it into a public response.
+Use stable internal identifiers. Do not treat a student number or email address as a public identifier. Keep private records logically distinct from published community data; never expose private planning data by joining it into a public response. Public ideas show `profiles.display_name` (never email or author UUID); anonymous reviews keep identity only in `private.review_identity`.
 
 ## Request and data flows
 
@@ -82,13 +84,13 @@ Use stable internal identifiers. Do not treat a student number or email address 
 4. The application returns candidate routines and the reasons for any warnings.
 5. Any optional AI explanation receives only the minimum non-sensitive summary, never credentials or a student's identity.
 
-### Publishing a community post (later phase)
+### Publishing a community post
 
-1. An authenticated student submits content subject to size and input validation.
-2. Bad words are forbidden. A moderation bot automatically cleans up (masks or removes) bad words before content is saved or shown; nothing containing bad words is published as-is.
-3. Abuse controls and moderation rules determine whether it is held for review or eligible for publication. Repeated attempts to post bad words go to the moderator queue.
-4. A moderator action is access-controlled and recorded.
-5. Reports, corrections, and appeals enter a visible moderation workflow; unreviewed content is not presented as verified fact.
+1. An authenticated, verified `@iub.edu.bd` student submits content through Zod validation and a Supabase RPC; identity, pending status, and timestamps are assigned from `auth.uid()`/database state, not client input.
+2. Bad words are forbidden. The automated bad-word cleanup moderation bot is still planned; until it exists, new community content is held as pending for human moderation rather than published as-is. Per-user daily quotas limit submissions.
+3. A moderator with the specific permission reviews the queue through safe views that omit reviewer identity and hidden/internal fields. Every status change appends audit rows.
+4. Pinning is owner-only by default (owner or an explicitly granted `ideas.pin` permission); owner and permission management RPCs enforce `is_owner()` and log to `admin_activity_logs`.
+5. Reports (with duplicate-open-report prevention) and corrections enter the moderation queue; unreviewed content is never presented as verified fact.
 
 ### External information
 
@@ -96,20 +98,21 @@ Store a source URL and a last-verified date for policy and campus facts. Expired
 
 ## Security and privacy controls
 
-### Current prototype security status
+### Current security status
 
-The current prototype has no account system, backend, or server-side student records. User data is stored in browser `localStorage`, which any script executing on the app's origin can read; this is not protection against XSS or a compromised browser profile. Next.js adds baseline browser security headers in `next.config.ts`. A strict CSP is not enabled because the root layout currently uses a fixed inline theme bootstrap and needs a compatible nonce/hash design. The optional extension's direct sync is implemented locally, but its IRAS interfaces are undocumented and written IUB approval has not been received. See [IRAS_BRIDGE.md](./IRAS_BRIDGE.md) for the data flow and limitations.
+Academic records stay in browser `localStorage`, which any script executing on the app's origin can read; this is not protection against XSS or a compromised browser profile. Optional community accounts require verified `@iub.edu.bd` Google OAuth; the exact domain is enforced by a database trigger on `auth.users` and by RLS helper functions, and the client `hd` parameter is only a hint. The browser uses only the Supabase publishable/anon key; a `sb_secret_` key is refused. Next.js adds baseline browser security headers in `next.config.ts`. A strict CSP is not enabled because the root layout uses a fixed inline theme bootstrap and needs a compatible nonce/hash design. The optional extension's direct sync is implemented locally, but its IRAS interfaces are undocumented and written IUB approval has not been received. See [IRAS_BRIDGE.md](./IRAS_BRIDGE.md) and [docs/SUPABASE_SETUP.md](./docs/SUPABASE_SETUP.md).
 
-- **Authentication is not authorization.** Check ownership and role permissions on every server-side read and write.
-- If PostgreSQL row-level security is used, apply least-privilege policies and test cross-account access with separate accounts. Keep server authorization checks as well.
+- **Authentication is not authorization.** RLS is enabled on every exposed table; identity, roles, permissions, authorship, status, and timestamps come from `auth.uid()` and database checks. Role alone grants nothing; each moderator capability requires an explicit permission row. Owner access comes only from the manual SQL allowlist in `private.admin_allowlist`.
+- Reviewer anonymity uses explicit-column safe views; base-table select on ideas/reviews/feedback/reports/faculty votes is revoked from client roles, and reviewer identity lives in `private.review_identity`. Safe views are `security_barrier` views owned by the migration role with explicit access predicates. The public faculty ranking view intentionally allows anon reads of published faculty/course/aggregate star counts only; voting toggles through a signed-in RPC with one vote per user per faculty.
+- Unique constraint/index prevents duplicate votes and duplicate open reports by the same reporter. RPCs enforce allowed status transitions, links, size limits, and per-user daily quotas; browser writes to `system_events` and `private.*` are denied.
 - Use an approved identity provider if available. Otherwise, make the verification policy clear; an email-domain check must not be presented as IUB-provided authentication.
 - Collect only fields the feature needs. The web app and any server must never request, store, or proxy IRAS passwords, cookies, or tokens; avoid NID, family, address, income, and payment data. Only the optional local browser extension may use a user's own IRAS credentials/token in memory for a user-initiated direct sync, never persisting them and never sending them anywhere except `iras.iub.edu.bd` (see `IRAS_BRIDGE.md`).
-- Validate inputs at boundaries, use parameterized database operations, encode output, protect state-changing requests, limit uploads, and apply per-account and per-IP abuse limits appropriate to the feature.
-- Store secrets only in managed server-side secret storage. Do not expose them in browser bundles, logs, source control, or prompts to AI providers.
-- Require TLS in transit and correctly configured encryption at rest. Restrict administrative access and use multifactor authentication for privileged accounts where supported.
-- Define retention, account export, and deletion behavior before real student data is stored. Include related jobs and derived records in lifecycle handling.
+- Validate inputs at boundaries (Zod + SQL constraints/RPC checks), use parameterized database operations, encode output, and paginate every list. Optional Sentry reporting scrubs tokens, emails, request data, and form/review content.
+- Store secrets only in managed server-side secret storage (Supabase dashboard / Cloudflare secret config). Never put service-role keys, `sb_secret_*`, database passwords, or Google client secrets in browser env, Git, or logs.
+- Require TLS in transit and correctly configured encryption at rest. Restrict administrative access (private/noindex operations routes plus recommended Cloudflare Access) and use multifactor authentication for privileged accounts where supported.
+- Define retention, account export, and deletion behavior before real student data is stored. Include related jobs and derived records in lifecycle handling. Community data deletion/removal requests are handled through the project issue tracker until a self-service flow exists.
 - Use fictional data in development and tests. Redact sensitive values from operational logs; retain only what is needed to diagnose and investigate incidents.
-- Document a security contact, incident response steps, and backup restoration procedure before launch.
+- Document a security contact, incident response steps, and a backup restoration procedure before launch.
 
 ## Availability, performance, and scaling
 
@@ -139,10 +142,10 @@ If measurements show a bottleneck, address it in order: inefficient queries, mis
 
 ## Delivery and operations
 
-1. **Local-first prototype:** no account or server-side student storage; use manual inputs and fictional sample data.
-2. **Core correctness:** test CGPA, retake handling, prerequisites, and schedule edge cases with focused test data.
-3. **Persistence and accounts:** introduce only after defining ownership, deletion, backups, and cross-account isolation tests.
-4. **Public information and community:** add verification sources, publishing roles, moderation queues, and abuse reporting.
+1. **Local-first prototype:** no account or server-side student storage; use manual inputs and fictional sample data. — done.
+2. **Core correctness:** test CGPA, retake handling, prerequisites, and schedule edge cases with focused test data. — done for deterministic rules; deeper device/accessibility checks remain.
+3. **Persistence and accounts:** define ownership, deletion, backups, and cross-account isolation before storing real student data. — community Supabase migrations/RLS implemented; apply to a live project and run two-account isolation checks before launch.
+4. **Public information and community:** add verification sources, publishing roles, moderation queues, and abuse reporting. — moderation/owner portals, reporting, quotas, and anonymous review views implemented; official IUB seed data and moderation staffing remain, and the automated bad-word bot is still planned.
 5. **Launch readiness:** accessibility and mobile checks, security review, load tests, backup-restore drill, monitoring, and a small opt-in pilot.
 
 Use reviewed schema migrations and separate development, staging, and production environments. Keep production credentials and data out of development. Before each release, verify migration behavior, authorization tests, and rollback or recovery steps. Restore backups into a test environment periodically; a backup that has never been restored is not a verified recovery plan.

@@ -4,7 +4,7 @@
 
 IUB Genex is an unofficial, local-first student-support app for IUB. It helps students plan routines, understand their academic progress, track self-recorded attendance, and make sense of retakes and CGPA what-ifs. It is an independent student project and is not affiliated with or endorsed by Independent University, Bangladesh (IUB).
 
-> **Prototype status:** this repository contains a working local-first Next.js prototype alongside product and technical notes. Development and tests use fictional demo data; production starts with empty records. User-entered and synced records stay in local browser storage. There is no backend or account system. The optional IRAS Bridge extension (v0.4.4) is unofficial and supports local direct sync; credentials and tokens stay in extension memory and go only to IRAS, never to an IUB Genex server. Written IUB IT permission was requested but not received. The owner has accepted the risk of local use; users remain responsible for following IUB IT rules. Nothing here implies IUB approval, official data access, or verified current academic policy. Confirm policies with current official IUB sources before relying on it.
+> **Prototype status:** this repository contains a working local-first Next.js app alongside product and technical notes. Development and tests use fictional demo data; production starts with empty academic records. User-entered and synced academic records stay in local browser storage. Optional community modules use a Supabase Auth + PostgreSQL backend with row-level security, limited to verified `@iub.edu.bd` Google accounts; when the public Supabase environment variables are unset, those modules show a setup notice while the academic tools and saved IRAS snapshot views keep working. The optional IRAS Bridge extension (v0.4.4) is unofficial and supports local direct sync; credentials and tokens stay in extension memory and go only to IRAS, never to an IUB Genex server. Written IUB IT permission was requested but not received. The owner has accepted the risk of local use; users remain responsible for following IUB IT rules. Nothing here implies IUB approval, official data access, or verified current academic policy. Confirm policies with current official IUB sources before relying on it.
 
 ## Quick start
 
@@ -25,6 +25,10 @@ npm run start    # serve the production build
 
 The app uses the OpenNext Cloudflare adapter. In the Worker's **Settings → Builds**, use `npm run cf:build` as the build command and `npx wrangler deploy` as the deploy command. Run `npx wrangler login` once before deploying from the CLI, or use `npm run cf:deploy` to build and deploy directly.
 
+### Optional community backend
+
+Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (the publishable/anon key only — never a service-role or `sb_secret_*` key). Leave them blank to run in local-first mode. Database migrations and the manual owner-provisioning guide live in [`docs/SUPABASE_SETUP.md`](./docs/SUPABASE_SETUP.md).
+
 ## What is implemented
 
 | Route | Feature |
@@ -36,11 +40,13 @@ The app uses the OpenNext Cloudflare adapter. In the Worker's **Settings → Bui
 | `/attendance` | Clean IRAS-style semester-wise registered courses table (code, name, section, room, time, attendance, %, grade) with year/semester pickers and Load, student info, summary cards, printable Attendance Report, and optional collapsed manual count edits/add course |
 | `/import` | Device-aware six-step IRAS sync guide; detects the extension and automatically saves its latest validated profile and data snapshot in this browser |
 | `/advice` | Mandatory retakes, ranked improvement-retake gains, attendance alerts — each with its reason |
-| `/feedback` | Feedback form (name, role, page, category, 1–5 star rating, message) with validation and a local list of submitted notes |
+| `/feedback` | Validation form; when Supabase is configured, signed-in IUB users submit feedback to the backend. Without configuration it stays local. Legacy local notes remain visible/exportable and deletable |
 | `/settings` | Light/dark/system theme, JSON export, clear local data, privacy rules |
-| `/advisor` | Advisor names, degree-requirement rows, credits by course group, prerequisites, and the program course catalog from the saved IRAS snapshot; official contact directory remains planned |
-| `/faculty` | Faculty names from your own IRAS offered-course snapshot; moderated reviews remain planned |
-| `/ideas` | Clearly marked "planned feature" placeholder with moderation and bad-word cleanup plan |
+| `/advisor` | Protected community advisor directory (from official-source entries) plus local IRAS advisor/credit/prerequisite/catalog snapshot; local snapshot still shows when backend is unconfigured |
+| `/faculty` | Public searchable student star-vote faculty ranking by course (no login/IRAS needed to view); saved IRAS courses from all groups (foundation, core, major, minor, etc.) appear first with Filter/Reset controls and a “My departmental courses only” filter; star-voting and anonymous moderated reviews require verified IUB sign-in; also local IRAS offered-section faculty snapshot |
+| `/ideas` | Protected ideas board: submit for moderation, vote, comment, report; authors display as `profiles.display_name` |
+| `/auth/callback` | Google OAuth PKCE callback for the optional community backend |
+| private operations areas | Moderator queues and owner console are hidden/noindex and reachable only by authorized signed-in accounts; links never render for public visitors |
 | any unknown path | Custom 404 |
 
 Shared UI and behaviour:
@@ -49,11 +55,11 @@ Shared UI and behaviour:
 - Dark mode by default, plus light and system theme options, with a stored preference and no flash on first load.
 - Accessible focus states, semantic landmarks, and reduced-motion support.
 - **Created by S. M. S. Morsalin. Unofficial, not affiliated with IUB.** footer, with a local-first reminder in the sidebar. Clicking the creator name links to [S. M. S. Morsalin's portfolio](https://portfolio.smsmorsalin.workers.dev/).
-- All state is stored locally in the browser; changes save automatically.
+- Academic workspace state is stored locally in the browser; changes save automatically. Optional community data is stored in Supabase under a verified IUB account; no academic records are uploaded.
 
-Feedback is stored locally in the current browser; there is no backend inbox or cross-device feedback sync.
+Feedback is stored locally in the current browser when the community backend is not configured; when configured, signed-in users can submit feedback to the backend while legacy local entries remain in the browser.
 
-Not built yet: live testing of the IRAS Bridge direct sync on a real account, official IUB approval, Supabase/auth, any server API, official IUB data, the advisor contact directory, faculty review/ideas posting features, the bad-word cleanup moderation bot, rate limiting, and AI. Those are intentionally deferred (see [Product direction](#product-direction) and [Suggested delivery phases](#suggested-delivery-phases)).
+Still not built: live testing of the IRAS Bridge direct sync on a real account, official IUB approval or official IUB seed data, the automated bad-word cleanup moderation bot, Turnstile/server-side rate limiting or Edge Function system-event ingestion, and AI. Community moderation currently holds submissions as pending until a human moderator reviews them. These items are intentionally deferred (see [Product direction](#product-direction) and [Suggested delivery phases](#suggested-delivery-phases)).
 
 ## IRAS Bridge (extension approach)
 
@@ -62,7 +68,7 @@ Live IRAS data — offered courses, enrolled/past courses, attendance counts, ca
 - **Direct sync (v0.4.4):** in the extension popup on your own device, enter your own IRAS Student ID/username and password and click **Sync from IRAS**. The extension signs in to `https://iras.iub.edu.bd:8079`, reads the signed-in profile, and fetches offered courses, registered courses, catalogue, credits by course group, prerequisites, and program course catalogs. Credentials stay in extension memory only for that request and are never sent to IUB Genex. Official CGPA is dropped; CGPA is calculated locally from grades and credits. Only the current IRAS profile name and student ID are displayed; no fixed student identity is used. Keep the popup open; offered courses can take 1–2 minutes. IUB permission has not been received.
 - Keep **IUB Genex → IRAS sync** open in the same browser. The newest sanitized snapshot transfers and saves automatically, including live updates when sync finishes. There is no bridge-file export or upload.
 - `/import` is the device-aware IRAS sync checklist and automatic snapshot summary. It validates the extension handoff and saves it to `localStorage`. Offered sections power `/routine`; graded registered rows merge deterministically into `/grades` (title, credits, and group resolved from the registered row, program catalog, then offered snapshot; missing details stay flagged for editing) and drive the local CGPA calculation on `/cgpa` and `/` (official IRAS CGPA is never stored); `/attendance` shows a semester-wise registered-courses table, lets you pick year/semester and load class counts from the saved snapshot (latest semester with counts by default; titles resolved from the registered row, catalog, or offered sections), and keeps the loaded semester visible; `/advisor` shows advisor names, requirement rows, credits by group, prerequisites, and catalog courses; `/faculty` lists faculty names from offered sections. Each page shows the last IRAS sync time.
-- **Faculty evaluation and registration status are deferred for now.**
+- **Faculty Review:** `/faculty` shows a public course-grouped faculty star ranking with search; signed-in verified `@iub.edu.bd` students can star-vote one vote per faculty. Registration status remains deferred.
 - **Unofficial and unapproved by IUB; use at your own risk.** A written permission request was sent to IUB CITS but no approval was received; the project owner has accepted the risk, and users remain responsible for following IUB IT rules. See [IRAS_BRIDGE.md](./IRAS_BRIDGE.md) for the architecture, data contract, security rules, updated permission-request draft, and build order, and [extension/README.md](./extension/README.md) for install and sync steps.
 
 ## Rules used by the deterministic core
@@ -105,12 +111,13 @@ Grade points: `A 4.0`, `A- 3.7`, `B+ 3.3`, `B 3.0`, `B- 2.7`, `C+ 2.3`, `C 2.0`,
 
 ## Data and privacy in this prototype
 
-- `localStorage` keys: `iubgenex-grades-v1` (transcript records), `iubgenex-attendance-v1` (attendance records), `iubgenex-calc-v1` (calculator rows), `iubgenex-feedback-v1` (submitted feedback), `iubgenex-iras-import-v1` (saved IRAS bridge snapshot, including the fetched profile display name and student ID shown in the app), `iubgenex-theme` (theme choice).
+- `localStorage` keys: `iubgenex-grades-v1` (transcript records), `iubgenex-attendance-v1` (attendance records), `iubgenex-calc-v1` (calculator rows), `iubgenex-feedback-v1` (legacy local feedback), `iubgenex-iras-import-v1` (saved IRAS bridge snapshot, including the fetched profile display name and student ID shown in the app), `iubgenex-theme` (theme choice). The optional Supabase client keeps its own session in browser storage.
 - Development and tests use fictional seed data; production starts with empty grade, attendance, calculator, and routine data. Deploying a new build does not erase existing visitors' local browser storage. Settings and the portal can export local data; clearing data affects only the current browser.
-- Feedback submitted in this prototype stays in this browser only; nothing is sent to the owner yet. Do not include passwords, tokens, or private student data in feedback.
+- When the community backend is configured, profile display name/avatar and submitted community content (ideas, comments, faculty star votes, anonymous faculty reviews, feedback, reports, moderation/audit entries) are stored in Supabase and protected by row-level security. Academic records and IRAS snapshots are never sent to Supabase. Do not include passwords, tokens, IRAS data, or private student data in community submissions.
+- Legacy local feedback remains in this browser only. New backend feedback and reports are visible only to authorized reviewers; anonymous faculty reviews hide reviewer identity from other students and ordinary moderators, with identity mapped separately for abuse handling.
 - Synced bridge data is real account data only after a user starts a sync; it stays in that browser and is never uploaded to a server. Sync only your own account and clear local data on shared devices.
-- Demo courses, grades, attendance, routine sections, and test fixtures are entirely fictional. No real student data, NID, family details, addresses, income, tokens, or credentials belong in this repository.
-- No account, no analytics, no cookies, and no server requests carrying student data. The web app makes no IRAS requests. The optional extension makes user-initiated direct requests to IRAS, keeps credentials/tokens in memory only, and never sends them to any IUB Genex server. The extension is unofficial and unapproved by IUB; use is at the user's own risk, and the owner has accepted this risk. See [Protect student data by default](#protect-student-data-by-default).
+- Demo courses, grades, attendance, routine sections, and test fixtures are entirely fictional. No real student data, NID, family details, addresses, income, tokens, credentials, or owner email/UUID belong in this repository.
+- Optional scrubbed browser error monitoring (Sentry) activates only when `NEXT_PUBLIC_SENTRY_DSN` is set; tokens, emails, review bodies, and form fields are scrubbed. No analytics or cookies are used. The web app makes no IRAS requests. The optional extension makes user-initiated direct requests to IRAS, keeps credentials/tokens in memory only, and never sends them to any IUB Genex server. The extension is unofficial and unapproved by IUB; use is at the user's own risk, and the owner has accepted this risk. See [Protect student data by default](#protect-student-data-by-default).
 
 ## Tech stack
 
@@ -118,16 +125,19 @@ What the current prototype actually uses:
 
 | Layer | Choice | Notes |
 |---|---|---|
-| Framework | Next.js 16 (App Router) + React 19 + TypeScript (strict) | All routes are statically prerendered; Cache Components and Partial Prefetching are disabled for Cloudflare Workers compatibility |
+| Framework | Next.js 16 (App Router) + React 19 + TypeScript (strict) | Prerendered routes deployed via OpenNext Cloudflare Worker; Cache Components and Partial Prefetching are disabled for Workers compatibility |
 | Styling | Tailwind CSS 4 via `@tailwindcss/postcss` | CSS variable theme tokens, `.card`/`.btn`/`.input`/`.badge` component classes, custom `dark` variant |
 | Icons | `lucide-react` | No icon fonts or images |
 | Charts | Inline SVG and CSS | CGPA ring, progress bars, weekly grid |
-| Storage | Browser `localStorage` | Hydration-safe stored state hook in `src/lib/storage.ts` |
+| Local storage | Browser `localStorage` | Academic records and IRAS snapshots; hydration-safe stored state hook in `src/lib/storage.ts` |
+| Community backend (optional) | Supabase Auth + PostgreSQL + RLS | Browser-only publishable/anon key; safe views + RPCs; migrations in `supabase/migrations/` |
+| Validation | Zod + database checks/RPC validation | Client schemas in `src/lib/validation/community.ts`, mirrored by SQL constraints and RPC checks |
 | Rules engine | Plain TypeScript + Vitest | Deterministic and framework-independent |
 | IRAS Bridge | Manifest V3 browser extension, plain JS (no build step) | Unofficial; local direct sync for own account; credentials/tokens memory-only; sanitizer and sync helpers tested with Vitest |
+| Monitoring (optional) | `@sentry/browser` | Enabled only with `NEXT_PUBLIC_SENTRY_DSN`; scrubs tokens, emails, and content |
 | Fonts | `next/font` Geist Sans / Geist Mono | Self-hosted via Next.js |
 
-Planned for later phases (not installed or wired yet): Supabase (PostgreSQL, Auth, RLS, Edge Functions), Zod validation at server boundaries, Vercel Hobby deployment on a free `*.vercel.app` subdomain, GitHub Actions CI.
+Planned for later phases: Supabase Edge Functions for server-side event ingestion/turnstile validation, automated bad-word cleanup bot, and GitHub Actions CI.
 
 ### Project structure
 
@@ -145,10 +155,16 @@ src/
     advice/               deterministic advice
     feedback/             feedback form + local feedback list
     settings/             theme + local data controls
-    advisor/              IRAS catalogue advisor/requirement snapshot + planned directory
-    faculty/ ideas/       coming-soon placeholders
+    advisor/              community advisor directory + local IRAS snapshot component
+    faculty/              community faculty/reviews + local IRAS offered-section snapshot
+    ideas/                protected ideas board
+    feedback/             backend feedback when configured, local fallback + legacy notes
+    auth/callback/        PKCE OAuth callback
+    private operations modules (hidden/noindex)
     not-found.tsx         404
   components/             app shell, theme, headers, weekly grid, progress ring, badges
+    auth/                 AuthProvider, Google sign-in button, ProtectedModule gate
+    community/            ideas board, faculty/advisor community, feedback, reference managers
   lib/
     grades.ts             grade points, CGPA math, transcript helpers (+ grades.test.ts)
     attendance.ts         attendance math (+ attendance.test.ts)
@@ -161,20 +177,31 @@ src/
     storage.ts            localStorage helpers and useStoredState hook
     site.ts               app name and owner portfolio URL
     cn.ts                 className helper
+    supabase/             guarded browser client, auth helpers, safe error mapper
+    auth/                 permission/access helpers
+    validation/           Zod community schemas
+    services/             typed Supabase views/RPC calls
+    monitoring.ts         optional scrubbed Sentry browser setup
 extension/                MV3 IRAS Bridge v0.4.4 (see IRAS_BRIDGE.md)
   manifest.json
-  src/                    page-hook, content relay, background, sync helpers, sanitizer, popup, tests
+  src/                    app bridge, background sync, sync helpers, sanitizer, popup, tests
+supabase/
+  config.toml             local Supabase CLI config
+  migrations/             schema, RLS, RPCs, safe views (0001–0004)
+  seed.sql                fictional demo reference data only
+docs/SUPABASE_SETUP.md    deployment setup, migrations, OAuth, owner provisioning, Cloudflare Access
 ```
 
 ## Testing and verification
 
-- `npm test` runs **100 Vitest tests** across 10 files (plus 23 extension tests via `npx vitest run extension/src`):
+- `npm test` runs **132 Vitest tests** across 18 files (plus 23 extension tests across 3 files via `npx vitest run extension/src`):
   - CGPA: the guide's three worked examples (`A+B = 3.50`; retake `C→A` with 3.00/30 cr = 3.20; new `A` = 3.09), W/I ignoring, empty input, demo transcript totals, latest-attempt selection, advice.
   - Attendance: 40% absence allowance, percentages, can-still-miss, recovery count, status thresholds.
   - Routine: time parsing, overlap/back-to-back/different-day clashes, unknown-time handling, sold-out sections, earliest-start and days-off filters, backup alternatives.
   - Feedback: submission validation and limits, filtering/sorting/search, rating and status stats, status updates, deletion.
   - IRAS sync snapshot (app): v1/v2 bundle validation and normalization, whitelist stripping of unknown/sensitive fields (row-level student IDs, official CGPA), optional profile name/ID parsing, warnings for skipped rows, numeric clamping, offered→routine mapping, summary counts, latest-semester (including graded rows) course selection, attendance-candidate mapping/merge, grade-candidate resolution/gap flags, deterministic grade merge ordering, and credit-group/prerequisite/catalog parsing.
   - IRAS Bridge (extension): sanitizer whitelists for profile, offered courses, registered courses, catalogue, credits by group, prerequisites, and program catalog; sensitive-field dropping; bundle builder; direct-sync helpers for IRAS password encryption, token/student-ID extraction, and fixed endpoint building.
+  - Community backend helpers: exact `@iub.edu.bd` email verification and confirmed-identity checks, safe post-login redirect paths, explicit-permission/owner access helpers, Zod validation for ideas/comments/reviews/feedback/reports/reference data, safe error-message mapping that hides SQL/internal details, monitoring-event scrubbing for emails/tokens/form content, faculty-ranking grouping/ordering, and saved-snapshot departmental/shared-course derivation.
 - `npm run lint` and `npm run build` are expected to pass with no errors or warnings.
 - Manual browser checks cover the core routes in light and dark themes at mobile and desktop widths, including drawer navigation, theme persistence, CGPA retake math, routine option switching, attendance counters, grade add/reset, feedback submission and local feedback history, and the 404 page.
 - The `/import` page, automatic extension handoff, Routine imported-catalog integration, extension capture logic, and direct-sync helper code are verified by tests, lint, and build; live IRAS login/capture and live browser handoff have **not** been run with real credentials in this repository.
@@ -182,13 +209,15 @@ extension/                MV3 IRAS Bridge v0.4.4 (see IRAS_BRIDGE.md)
 ## Security review and current controls
 
 - Next.js responses set `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, a strict referrer policy, a restrictive Permissions-Policy, and HSTS. Next.js's `X-Powered-By` header is disabled.
-- There is no authentication, backend, or server-side student data. Academic records and feedback are accessible to scripts running on this origin because browser `localStorage` is not an XSS boundary. Use a trusted browser profile and clear local data on shared devices.
+- Academic records stay local; there is no server-side academic data store. Records in browser `localStorage` are readable by scripts on this origin because browser storage is not an XSS boundary. Use a trusted browser profile and clear local data on shared devices.
+- When configured, the community backend enforces the exact verified `@iub.edu.bd` domain at the database trigger and RLS helper layers, uses RLS on all exposed tables, restricts sensitive views/RPCs, keeps anonymous review identity in a separate private table, and gates owner access through a manual SQL allowlist. Only the publishable/anon Supabase key is present in the browser; service-role/secret keys are refused and never belong in the build.
+- Optional browser error reporting is off unless `NEXT_PUBLIC_SENTRY_DSN` is set, and scrubs tokens, emails, request data, and user-written content.
 - The theme bootstrap is a fixed inline script; it does not interpolate user data. A strict Content-Security-Policy still needs a nonce/hash design compatible with the deployed Next.js rendering before it can be enabled safely.
 - Extension direct sync is limited in code to fixed IRAS HTTPS endpoints, with extension-popup-only credential submission and sanitizer whitelists. The undocumented integration has no written IUB approval and has not been live-tested with real credentials.
 
 ## Planned system design and hardening
 
-Rate limiting, abuse prevention, feedback sync, monitoring, backups, queues, and other operational safeguards are intentionally **not implemented yet**. They are recorded as a checklist in [iub_genex-future.md](./iub_genex-future.md#feedback-backend-and-system-hardening-not-built-yet). The IRAS Bridge permission gate, security rules, and next steps live in [IRAS_BRIDGE.md](./IRAS_BRIDGE.md).
+Supabase community auth, RLS, safe views, audit logs, quotas, and scrubbed error monitoring are implemented in code; applying migrations and testing against a live Supabase project still requires deployment credentials. Remaining operational work includes the automated bad-word cleanup moderation bot, server-side Turnstile validation via Edge Functions, trusted server-side `system_events` ingestion, alerts/dashboards, backup-restore drills, and a small moderated pilot. See [docs/SUPABASE_SETUP.md](./docs/SUPABASE_SETUP.md), [iub_genex-future.md](./iub_genex-future.md#feedback-backend-and-system-hardening-not-built-yet), and [IRAS_BRIDGE.md](./IRAS_BRIDGE.md).
 
 ## Product direction
 
@@ -220,13 +249,13 @@ Use a **modular monolith** for the first release rather than microservices. Keep
 
 ### Chosen stack for the first build
 
-Use one **Next.js + TypeScript** application (App Router) with **Tailwind CSS**, **Supabase** (PostgreSQL, Auth, Row-Level Security, Edge Functions), and free managed hosting. This keeps the modular monolith simple, matches the guide's starting point, and leaves room to scale or move later because the database is standard PostgreSQL. The current prototype implements the client-side core only; Supabase, Zod, and hosting are added when accounts and real persistence become necessary (phase 4).
+Use one **Next.js + TypeScript** application (App Router) with **Tailwind CSS**, **Supabase** (PostgreSQL, Auth, Row-Level Security), and managed hosting. This keeps the modular monolith simple, matches the guide's starting point, and leaves room to scale or move later because the database is standard PostgreSQL. The current app implements the local-first academic core plus the optional Supabase community backend (browser-side RLS/RPC calls, no custom server API); Edge Functions remain a later option if server-side event ingestion or Turnstile verification is needed.
 
 | Layer | Choice | Why it fits | Free to start |
 |---|---|---|---|
 | Web app + API | Next.js (App Router) + TypeScript (strict) | One codebase for pages, server components, and route handlers; stateless and fast; scales automatically on serverless hosting | Free on Vercel Hobby; check terms |
 | UI | Tailwind CSS; accessible copy-in components | Mobile-first, small bundle, consistent light/dark themes | Free |
-| Auth + database | Supabase (managed PostgreSQL + Auth + RLS) | Official-ish Postgres, built-in auth and row-level security, no server to run; relational data fits course, enrollment, and analytics tables | Supabase Free; check limits |
+| Auth + database | Supabase (managed PostgreSQL + Auth + RLS) | Official-ish Postgres, built-in auth and row-level security, no server to run; relational data fits community/audit tables. Academic records remain browser-local | Supabase Free; check limits |
 | Validation | Zod at every server boundary | Reject bad input before it reaches the database or rules engine | Free |
 | Academic rules | Plain TypeScript modules (CGPA, clash detection, advice) + Vitest | Deterministic, testable without a server, framework-independent | Free |
 | Slow/optional work (later) | Supabase Edge Functions, `pg_cron`, or Vercel Cron; optional AI adapter | Keeps slow jobs off web requests and keeps AI optional | Check free limits |
@@ -271,15 +300,15 @@ Use one **Next.js + TypeScript** application (App Router) with **Tailwind CSS**,
 - Make AI optional. Validate its output, send only the minimum non-sensitive context, apply timeouts and rate limits, and provide a useful non-AI fallback.
 - Label self-reported attendance and other unverified information clearly. Explain assumptions and show the reason behind recommendations; direct students to confirm academic decisions with an advisor.
 - Moderate community content with reporting, review queues, transparent rules, and a process for corrections or appeals.
-- **Bad words are forbidden** in all user-written content (Ideas posts, comments, advice notes, and faculty reviews). A moderation bot automatically cleans them up (masks or removes them) before content is saved or shown; repeated abuse goes to a human moderator. The bot is planned with the community features (Ideas, Faculty, Advice notes) and is not built in this local-first prototype.
+- **Bad words are forbidden** in all user-written content (Ideas posts, comments, advice notes, and faculty reviews). The automated bad-word cleanup moderation bot is still planned; until it is built, community submissions are held as pending for human moderation review rather than published as-is, and reports feed the moderator queue. Repeated abuse is handled through moderation and audit logs.
 
 ## Suggested delivery phases
 
 1. **Validate the problem:** talk with students, verify policies from official sources, identify data that can be used lawfully, and document privacy and moderation requirements.
 2. **Build a local-first prototype:** use fictional or user-entered data for the CGPA calculator, course list, and routine builder. No account or university integration is needed for this phase. — **done** (dashboard, CGPA, grades, routine builder, attendance, advice, settings, feedback, IRAS sync page, extension scaffold).
-3. **Test core correctness and usability:** add focused tests, accessibility checks, mobile testing, and clear handling of incomplete data. — **in progress** (58 tests across 7 files, lint/build clean, manual browser checks on core routes; deeper accessibility/device testing and live extension testing still to do).
-4. **Add accounts and persistence only when needed:** define data ownership, authorization policies, deletion/export, backups, and two-account isolation tests before storing real student data.
-5. **Add verified information and community tools:** use sourced content, moderation operations, reporting, and abuse controls.
+3. **Test core correctness and usability:** add focused tests, accessibility checks, mobile testing, and clear handling of incomplete data. — **in progress** (132 tests across 18 files plus 23 extension tests, lint/build clean, manual browser checks on core routes; deeper accessibility/device testing and live extension testing still to do).
+4. **Add accounts and persistence only when needed:** define data ownership, authorization policies, deletion/export, backups, and two-account isolation tests before storing real student data. — community auth/RLS migrations implemented; applying to a live Supabase project and two-account isolation verification remain deployment tasks.
+5. **Add verified information and community tools:** use sourced content, moderation operations, reporting, and abuse controls. — ideas/faculty/advisor/feedback/reporting and private moderation/owner tools implemented; official-source seed data, live moderation staffing, and the automated bad-word bot remain before launch.
 6. **Consider integrations and AI last:** require explicit permission for university integrations, and prove that deterministic fallbacks work before enabling AI.
 7. **Prepare for launch:** run security and privacy review, load tests, backup-restore drills, incident procedures, and a small opt-in pilot.
 

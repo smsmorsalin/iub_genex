@@ -16,6 +16,8 @@ import { OWNER_PORTFOLIO_URL } from "@/lib/site";
 
 const PRIVACY_POINTS = [
   "The IUB Genex web app never receives IRAS passwords, cookies, or tokens. The optional local extension can sign in to IRAS for your own account from its popup; credentials and tokens stay in extension memory only for that request, are never stored or logged, and go only to iras.iub.edu.bd.",
+  "Academic records (grades, attendance, calculator rows, IRAS snapshots) stay in this browser. Community modules are optional and use a separate verified @iub.edu.bd Google sign-in.",
+  "Community content (ideas, anonymous faculty reviews, feedback, profile display name) is stored in the community backend and protected by database access rules. Public reviews never show reviewer identity.",
   "Never fetch another student's data.",
   "Do not collect NID, family, address, income, or payment data.",
   "Use made-up data in code, tests, demos, and Git.",
@@ -87,9 +89,11 @@ export default function SettingsPage() {
             Your data stays on this device
           </h2>
           <p className="mt-1 text-xs leading-5 text-muted">
-            Grades, attendance, calculator rows, feedback, and IRAS bridge
-            snapshots are stored only in this browser&apos;s local storage. There
-            is no account or server sync yet.
+            Grades, attendance, calculator rows, and IRAS bridge snapshots are
+            stored only in this browser&apos;s local storage. When the community
+            backend is configured, ideas, reviews, feedback, and your profile
+            display name are stored in Supabase under a separate optional IUB
+            account. Academic records are never uploaded.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" onClick={exportData} className="btn btn-secondary">
@@ -160,9 +164,10 @@ export default function SettingsPage() {
               S. M. S. Morsalin
             </a>
             . Unofficial student project, not affiliated with or endorsed by
-            Independent University, Bangladesh. The app stores user-entered or
-            imported data in local browser storage; it does not fetch from IRAS
-            directly.
+            Independent University, Bangladesh. Local academic tools store data
+            in browser storage and never call IRAS directly. Optional community
+            modules use a Supabase backend with verified @iub.edu.bd Google
+            sign-in.
           </p>
           <a
             href={OWNER_PORTFOLIO_URL}

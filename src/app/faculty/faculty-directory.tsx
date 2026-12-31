@@ -3,7 +3,6 @@
 import { useMemo } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Clock, ShieldCheck, UserRound, Users } from "lucide-react";
-import { ComingSoon } from "@/components/coming-soon";
 import { formatDateTime } from "@/lib/datetime";
 import {
   parseIrasBridgeBundle,
@@ -165,26 +164,29 @@ export function FacultyDirectory() {
         </>
       )}
 
-      <ComingSoon
-        icon={<Users className="h-8 w-8" />}
-        title="Faculty reviews and discussion are planned"
-        description="Structured, anonymous-at-display reviews stay deferred until moderation, reporting, correction, and bad-word cleanup workflows are ready. Faculty names from your own IRAS snapshot can appear above, but no student reviews are collected yet."
-        bullets={[
-          "One review per student, per course, per faculty; anonymous to others but linked to an account for moderation.",
-          "Structured ratings: clarity, fairness, workload, grading ease, and helpfulness.",
-          "Tags appear only after at least 5 reviews, always with the review count.",
-          "Report button, moderator queue, and a way for faculty to reply or request correction.",
-          "Bad words are blocked in user-written fields; a moderation bot handles cleanup and review before anything is published (planned, not active yet).",
-          "'Has taken this course' is self-declared unless verified by an authorized import.",
-        ]}
-      />
-
-      {!bundle && (
-        <div className="flex justify-center">
-          <Link href="/import" className="btn btn-secondary">
-            Open IRAS sync <ArrowUpRight className="h-4 w-4" />
-          </Link>
-        </div>
+      {(!bundle || facultyGroups.length === 0) && (
+        <section className="card p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+              <div>
+                <p className="eyebrow">Local snapshot (optional)</p>
+                <h2 className="text-sm font-semibold tracking-tight text-ink">
+                  Your own IRAS offered-section faculty
+                </h2>
+                <p className="mt-1 max-w-2xl text-[11px] leading-5 text-muted">
+                  Sync from the optional Bridge extension to see faculty names
+                  from your own offered sections here. This stays in your
+                  browser and is separate from the community directory above.
+                  A missing name or detail is left out rather than guessed.
+                </p>
+              </div>
+            </div>
+            <Link href="/import" className="btn btn-secondary h-9 px-3 text-xs">
+              Open IRAS sync <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </section>
       )}
     </div>
   );

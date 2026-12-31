@@ -70,6 +70,20 @@ h1 {
   font-weight: 600;
 }
 
+.disclosure {
+  margin: 4px 0;
+  color: #b9c9e3;
+  font-size: 10px;
+  line-height: 15px;
+}
+
+.disclosure a {
+  color: #74c8f4;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 #sync-form input {
   width: 100%;
   border: 1px solid #26385c;

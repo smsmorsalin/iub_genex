@@ -15,7 +15,6 @@ import {
   ShieldCheck,
   Sparkles,
   TriangleAlert,
-  Upload,
   type LucideIcon,
 } from "lucide-react";
 import { ProgressRing } from "@/components/progress-ring";
@@ -243,11 +242,11 @@ export default function HomePage() {
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-2.5">
               <Link
-                href="/import?start=1"
+                href="/import"
                 className="btn border border-white/25 bg-white/10 text-white backdrop-blur hover:bg-white/15"
               >
-                <Upload className="h-4 w-4" />
-                Import IRAS data
+                <RefreshCw className="h-4 w-4" />
+                Sync IRAS data
               </Link>
               <Link
                 href="/routine"
@@ -536,7 +535,7 @@ export default function HomePage() {
               <p className="text-[11px] leading-4 text-muted">
                 {hasGrades || hasAttendance
                   ? "Your records are saved locally in this browser."
-                  : "No academic records are saved yet. Add them on the Grades or Attendance page, or import from IRAS."}
+                  : "No academic records are saved yet. Add them on the Grades or Attendance page, or sync from IRAS."}
               </p>
             </div>
           </section>
@@ -605,7 +604,7 @@ export default function HomePage() {
                 <p className="mt-3 text-[11px] leading-5 text-muted">
                   Sanitized snapshot saved on this device. Graded rows feed My
                   Grades and the local CGPA calculation; attendance counts are
-                  imported on the Attendance page; requirements and credits are
+                  loaded on the Attendance page; requirements and credits are
                   on the Advisor page.
                 </p>
               </>

@@ -10,11 +10,14 @@ import {
   GraduationCap,
   LayoutDashboard,
   Lightbulb,
+  LogIn,
+  LogOut,
   Menu,
   MessageSquarePlus,
   RefreshCw,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   UserRound,
   Users,
@@ -25,6 +28,12 @@ import { cn } from "@/lib/cn";
 import { OWNER_PORTFOLIO_URL } from "@/lib/site";
 import { IrasOnboarding } from "@/components/iras-onboarding";
 import { ThemeCycleButton, ThemeProvider } from "@/components/theme";
+import { useAuth } from "@/components/auth/auth-provider";
+import { CornerAuthButton } from "@/components/auth/corner-auth-button";
+import {
+  canAccessModeratorPortal,
+  isOwner,
+} from "@/lib/auth/permissions";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
 import type { IrasBridgeBundle } from "@/lib/iras";
 
@@ -32,7 +41,6 @@ type NavItem = {
   href: string;
   label: string;
   icon: LucideIcon;
-  soon?: boolean;
 };
 
 const NAV_ITEMS: NavItem[] = [
@@ -42,9 +50,9 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/routine", label: "Course Planning", icon: CalendarDays },
   { href: "/cgpa", label: "CGPA calculator", icon: Calculator },
   { href: "/attendance", label: "Attendance", icon: ClipboardCheck },
-  { href: "/faculty", label: "Faculty", icon: Users, soon: true },
-  { href: "/advisor", label: "Advisor", icon: UserRound, soon: true },
-  { href: "/ideas", label: "Ideas", icon: Lightbulb, soon: true },
+  { href: "/faculty", label: "Faculty Review", icon: Users },
+  { href: "/advisor", label: "Advisor", icon: UserRound },
+  { href: "/ideas", label: "Ideas", icon: Lightbulb },
   { href: "/feedback", label: "Feedback", icon: MessageSquarePlus },
 ];
 
@@ -86,7 +94,7 @@ function SidebarNav({
 
   return (
     <nav className="flex flex-col gap-1" aria-label="Main navigation">
-      {NAV_ITEMS.map(({ href, label, icon: Icon, soon }) => {
+      {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
         const active = isPathActive(pathname, href);
         return (
           <Link
@@ -98,11 +106,6 @@ function SidebarNav({
           >
             <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} />
             <span className="flex-1">{label}</span>
-            {soon && (
-              <span className="rounded-full border border-line bg-surface-2 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-muted">
-                Soon
-              </span>
-            )}
           </Link>
         );
       })}
@@ -118,9 +121,12 @@ function SidebarFooter() {
           <ShieldCheck className="h-4 w-4" />
         </span>
         <div>
-          <p className="text-xs font-semibold text-ink">Local-first workspace</p>
+          <p className="text-xs font-semibold text-ink">
+            Local-first academic data
+          </p>
           <p className="mt-0.5 text-[11px] leading-4 text-muted">
-            Your data stays in this browser. No account or server sync.
+            Grades and snapshots stay in this browser. Community features use an
+            optional verified IUB account.
           </p>
         </div>
       </div>
@@ -148,6 +154,26 @@ function Sidebar({
   hideBrand?: boolean;
 }) {
   const pathname = usePathname();
+  const { access } = useAuth();
+  const owner = isOwner(access);
+  const moderator = canAccessModeratorPortal(access);
+  const operationItems: NavItem[] = [];
+  // Operations links are rendered only for signed-in authorized accounts, never
+  // for public visitors.
+  if (moderator || owner) {
+    operationItems.push({
+      href: "/moderator",
+      label: "Moderator",
+      icon: ShieldCheck,
+    });
+  }
+  if (owner) {
+    operationItems.push({
+      href: "/admin",
+      label: "Admin",
+      icon: SlidersHorizontal,
+    });
+  }
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6">
       {!hideBrand && (
@@ -186,6 +212,31 @@ function Sidebar({
             })}
           </nav>
         </div>
+
+        {operationItems.length > 0 && (
+          <div>
+            <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+              Operations
+            </p>
+            <nav className="flex flex-col gap-1" aria-label="Operations">
+              {operationItems.map(({ href, label, icon: Icon }) => {
+                const active = isPathActive(pathname, href);
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    onClick={onNavigate}
+                    aria-current={active ? "page" : undefined}
+                    className={cn("nav-link focus-ring", active && "nav-link-active")}
+                  >
+                    <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} />
+                    <span className="flex-1">{label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
+        )}
       </div>
 
       <SidebarFooter />
@@ -195,12 +246,23 @@ function Sidebar({
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const pathname = usePathname();
   const [storedBundle] = useStoredState<IrasBridgeBundle | null>(
     STORAGE_KEYS.irasBundle,
     null,
   );
   const studentName = storedBundle?.profile?.studentName.trim() || "Guest";
   const studentId = storedBundle?.profile?.studentId.trim();
+  const {
+    configured,
+    status,
+    displayName,
+    access,
+    error: authError,
+    busy,
+    signIn,
+    signOut,
+  } = useAuth();
 
   return (
     <ThemeProvider>
@@ -257,7 +319,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <div className="lg:pl-[272px]">
           <main className="print-reset mx-auto w-full max-w-6xl px-4 pb-10 pt-5 sm:px-6 lg:px-10 lg:pt-10">
-            <div className="no-print mb-5">
+            <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-2">
               <div className="inline-flex max-w-full items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 py-2 text-xs">
                 <UserRound className="h-4 w-4 shrink-0 text-brand" />
                 <span className="truncate font-semibold text-ink">
@@ -269,6 +331,73 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </span>
                 )}
               </div>
+              {configured && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {status === "loading" && (
+                    <span className="text-[11px] text-muted">
+                      Checking account...
+                    </span>
+                  )}
+                  {status === "authenticated" && (
+                    <>
+                      <span className="inline-flex max-w-[240px] items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 py-2">
+                        <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-success" />
+                        <span className="truncate font-medium text-ink">
+                          {displayName || "IUB student"}
+                        </span>
+                        {isOwner(access) && (
+                          <span className="badge badge-brand px-1.5 py-0 text-[9px]">
+                            Owner
+                          </span>
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void signOut()}
+                        disabled={busy}
+                        className="btn btn-secondary h-9 px-3 text-[11px]"
+                      >
+                        <LogOut className="h-3.5 w-3.5" /> Sign out
+                      </button>
+                    </>
+                  )}
+                  {(status === "signed_out" || status === "error") && (
+                    <button
+                      type="button"
+                      onClick={() => void signIn(pathname || "/")}
+                      disabled={busy}
+                      className="btn btn-secondary h-9 px-3 text-[11px]"
+                    >
+                      <LogIn className="h-3.5 w-3.5" />
+                      {busy ? "Opening..." : "IUB sign in"}
+                    </button>
+                  )}
+                  {status === "unauthorized" && (
+                    <>
+                      <span className="text-[11px] text-muted">
+                        Account not eligible
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void signOut()}
+                        disabled={busy}
+                        className="btn btn-secondary h-9 px-3 text-[11px]"
+                      >
+                        <LogOut className="h-3.5 w-3.5" /> Sign out
+                      </button>
+                    </>
+                  )}
+                  {authError && status !== "authenticated" && (
+                    <span
+                      role="alert"
+                      className="max-w-[240px] truncate text-[10px] text-danger"
+                      title={authError}
+                    >
+                      {authError}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
             {children}
             <footer className="no-print mt-14 flex flex-col gap-2 border-t border-line pt-6 text-[11px] leading-5 text-muted sm:flex-row sm:items-center sm:justify-between">
@@ -285,7 +414,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </a>
                 . Unofficial, not affiliated with IUB.
               </p>
-              <p>Stored on this device · No account</p>
+              <p>Academic data stored on this device · Community uses IUB sign-in</p>
               <Link
                 href="/privacy"
                 className="focus-ring rounded font-medium text-ink-2 underline-offset-2 hover:text-brand hover:underline"
@@ -296,6 +425,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </main>
         </div>
         <IrasOnboarding />
+        <CornerAuthButton />
       </div>
     </ThemeProvider>
   );

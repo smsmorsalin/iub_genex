@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { Lightbulb } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
-import { ComingSoon } from "@/components/coming-soon";
+import { ProtectedModule } from "@/components/auth/protected-module";
+import { IdeasBoard } from "@/components/community/ideas-board";
 
 export const metadata: Metadata = { title: "Ideas" };
 
@@ -11,20 +11,11 @@ export default function IdeasPage() {
       <PageHeader
         eyebrow="Community"
         title="Ideas"
-        description="A moderated ideas board to improve IUB: post, vote, comment, and track status."
+        description="A moderated ideas board for IUB: post an idea, vote, comment, and track status. Sign in with your verified IUB Google account to participate."
       />
-      <ComingSoon
-        icon={<Lightbulb className="h-8 w-8" />}
-        title="The ideas board is planned"
-        description="It needs account persistence, moderation capacity, and abuse controls before launch. Those come after the local-first core is polished."
-        bullets={[
-          "Post an idea, one vote per student, and comments.",
-          "Sort by votes or newest; statuses: open, possible, planned, done, not possible.",
-          "Bad words are blocked in user-written titles, descriptions, and comments; a moderation bot flags and cleans up posts before review (planned, not active yet).",
-          "Moderation queue and clear community rules before any public text is shown.",
-          "With IUB cooperation later, top-voted ideas can be shared with the university.",
-        ]}
-      />
+      <ProtectedModule title="Sign in to explore ideas">
+        <IdeasBoard />
+      </ProtectedModule>
     </div>
   );
 }

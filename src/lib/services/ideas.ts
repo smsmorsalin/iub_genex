@@ -1,0 +1,202 @@
+import { requireSupabase } from "@/lib/supabase/client";
+
+export type IdeaStatus =
+  | "pending"
+  | "under_review"
+  | "accepted"
+  | "in_progress"
+  | "implemented"
+  | "rejected"
+  | "archived";
+
+export type PublicIdea = {
+  id: string;
+  title: string;
+  body: string;
+  category: string;
+  status: IdeaStatus;
+  is_pinned: boolean;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+  author_display_name: string;
+  vote_count: number;
+};
+
+export type MyIdea = PublicIdea;
+
+export type ModeratorIdea = PublicIdea & {
+  reviewed_at: string | null;
+};
+
+export type PublicIdeaComment = {
+  id: string;
+  idea_id: string;
+  body: string;
+  created_at: string;
+  author_display_name: string;
+};
+
+export type MyIdeaComment = {
+  id: string;
+  idea_id: string;
+  body: string;
+  status: "pending" | "published" | "hidden";
+  created_at: string;
+};
+
+export type ModeratorIdeaComment = {
+  id: string;
+  idea_id: string;
+  body: string;
+  status: "pending" | "published" | "hidden";
+  created_at: string;
+  author_display_name: string;
+};
+
+export async function listPublicIdeas(offset = 0, limit = 20) {
+  const { data, error, count } = await requireSupabase()
+    .from("public_ideas")
+    .select("*", { count: "exact" })
+    .order("is_pinned", { ascending: false })
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .order("created_at", { ascending: false })
+    .range(offset, offset + limit - 1);
+  if (error) throw error;
+  return { items: (data ?? []) as PublicIdea[], total: count ?? 0 };
+}
+
+export async function listMyIdeas(offset = 0, limit = 20) {
+  const { data, error, count } = await requireSupabase()
+    .from("my_ideas")
+    .select("*", { count: "exact" })
+    .order("created_at", { ascending: false })
+    .range(offset, offset + limit - 1);
+  if (error) throw error;
+  return { items: (data ?? []) as MyIdea[], total: count ?? 0 };
+}
+
+export async function listMyIdeaVotes(): Promise<Set<string>> {
+  const { data, error } = await requireSupabase()
+    .from("my_idea_votes")
+    .select("idea_id")
+    .limit(1000);
+  if (error) throw error;
+  return new Set(
+    ((data ?? []) as Array<{ idea_id: string }>).map((row) => row.idea_id),
+  );
+}
+
+export async function listPublicComments(ideaId: string, offset = 0, limit = 50) {
+  const { data, error } = await requireSupabase()
+    .from("public_idea_comments")
+    .select("*")
+    .eq("idea_id", ideaId)
+    .order("created_at", { ascending: true })
+    .range(offset, offset + limit - 1);
+  if (error) throw error;
+  return (data ?? []) as PublicIdeaComment[];
+}
+
+export async function listMyComments(offset = 0, limit = 20) {
+  const { data, error, count } = await requireSupabase()
+    .from("my_idea_comments")
+    .select("*", { count: "exact" })
+    .order("created_at", { ascending: false })
+    .range(offset, offset + limit - 1);
+  if (error) throw error;
+  return { items: (data ?? []) as MyIdeaComment[], total: count ?? 0 };
+}
+
+export async function submitIdea(input: {
+  title: string;
+  body: string;
+  category: string;
+}): Promise<string> {
+  const { data, error } = await requireSupabase().rpc("submit_idea", {
+    p_title: input.title,
+    p_body: input.body,
+    p_category: input.category,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+export async function toggleIdeaVote(ideaId: string): Promise<boolean> {
+  const { data, error } = await requireSupabase().rpc("toggle_idea_vote", {
+    p_idea_id: ideaId,
+  });
+  if (error) throw error;
+  return Boolean(data);
+}
+
+export async function submitIdeaComment(
+  ideaId: string,
+  body: string,
+): Promise<string> {
+  const { data, error } = await requireSupabase().rpc("submit_idea_comment", {
+    p_idea_id: ideaId,
+    p_body: body,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+export async function listModeratorIdeas(offset = 0, limit = 25) {
+  const { data, error, count } = await requireSupabase()
+    .from("moderator_ideas")
+    .select("*", { count: "exact" })
+    .order("is_pinned", { ascending: false })
+    .order("created_at", { ascending: false })
+    .range(offset, offset + limit - 1);
+  if (error) throw error;
+  return { items: (data ?? []) as ModeratorIdea[], total: count ?? 0 };
+}
+
+export async function moderateIdea(
+  ideaId: string,
+  newStatus: IdeaStatus,
+  reason: string,
+): Promise<void> {
+  const { error } = await requireSupabase().rpc("moderate_idea", {
+    p_idea_id: ideaId,
+    p_new_status: newStatus,
+    p_reason: reason.trim() || null,
+  });
+  if (error) throw error;
+}
+
+export async function setIdeaPinned(
+  ideaId: string,
+  pinned: boolean,
+): Promise<void> {
+  const { error } = await requireSupabase().rpc("set_idea_pinned", {
+    p_idea_id: ideaId,
+    p_pinned: pinned,
+  });
+  if (error) throw error;
+}
+
+export async function listModeratorComments(offset = 0, limit = 25) {
+  const { data, error, count } = await requireSupabase()
+    .from("moderator_idea_comments")
+    .select("*", { count: "exact" })
+    .order("created_at", { ascending: false })
+    .range(offset, offset + limit - 1);
+  if (error) throw error;
+  return {
+    items: (data ?? []) as ModeratorIdeaComment[],
+    total: count ?? 0,
+  };
+}
+
+export async function moderateIdeaComment(
+  commentId: string,
+  status: "pending" | "published" | "hidden",
+): Promise<void> {
+  const { error } = await requireSupabase().rpc("moderate_idea_comment", {
+    p_comment_id: commentId,
+    p_status: status,
+  });
+  if (error) throw error;
+}

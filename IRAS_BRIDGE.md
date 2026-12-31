@@ -118,16 +118,16 @@ IRAS quirks handled:
 1. The **web app, server, and repository** never ask for, store, log, or transmit IRAS credentials, cookies, or tokens. Only the optional browser extension popup accepts credentials, and only for local direct sync.
 2. Credentials and tokens live in extension memory only: never `chrome.storage`, `localStorage`, `sessionStorage`, logs, error messages, analytics, or exported bundles. JavaScript strings cannot be guaranteed to be wiped from memory, so the extension minimises lifetime and drops references as soon as the request finishes.
 3. Direct sync only calls fixed `https://iras.iub.edu.bd:8079` URLs for the signed-in user's own profile-derived `userId`; no user-entered URL, no other student's data, no background polling.
-4. The background service worker accepts `directSync` and `clear` only from its own extension page (`chrome-extension://<id>/...`, no tab sender).
+4. The background service worker accepts `directSync` only from its own extension page (`chrome-extension://<id>/...`, no tab sender).
 5. Whitelist at the extension boundary; never store raw responses. The snapshot keeps only the fields in the data contract.
 6. Extension host matches are limited to `https://iras.iub.edu.bd/*` and `https://irasv1.iub.edu.bd/*`.
-7. The app re-validates every uploaded field and ignores unknown fields.
+7. The app re-validates every snapshot field and ignores unknown fields.
 8. Never commit real credentials, tokens, or bridge exports; use fictional data in code, tests, and Git.
 9. Automatic handoff (`app-bridge.js`) loads at `document_start` on the listed IUB Genex origins (`localhost`, `127.0.0.1`, `iub-genex.vercel.app`, and `iub-genex.smsmorsalin.workers.dev`). On any listed app page it can answer a same-origin installation probe without reading or returning IRAS data. It only reads and hands off sanitized data on `/import`, and posts responses/live updates only to the same origin. Live updates use `chrome.storage.onChanged` on sanitized session data (session storage access is extended to extension content scripts for this; web pages still cannot read extension storage). It makes no network requests and adds no server.
 10. Direct sync requires IRAS's observed `Referer: https://irasv1.iub.edu.bd/` check on `/v3/account/token`. A `declarativeNetRequestWithHostAccess` rule scoped to the extension's own requests to `https://iras.iub.edu.bd:8079/` sets that Referer; the rule cannot add credentials and does not affect normal browsing requests.
 11. Imported academic data is stored in app-origin `localStorage`. Any script executing on an allowed IUB Genex origin can read it; same-origin messaging is a transport boundary between the extension and app, not an XSS defense. Use a trusted browser profile and clear imports on shared devices.
 12. Loading an unpacked extension folder is only for development. Real users should install a published store build once (Chrome Web Store / Edge Add-ons); store release is still pending.
-13. Live use is unofficial and unapproved by IUB; keep the risk and no-endorsement notices visible. Remove captured data (`Clear`) on shared PCs.
+13. Live use is unofficial and unapproved by IUB; keep the risk and no-endorsement notices visible. Clear saved app data from Settings on shared PCs, and close the browser to clear extension session data.
 
 ## Permission request draft (updated, optional)
 
@@ -141,7 +141,7 @@ The earlier request described passive capture only. If sending a follow-up, disc
 >
 > The optional extension now also offers a user-initiated **direct sync** from the student's own PC. When a student types their own IRAS Student ID and password into the extension popup, the extension sends them over HTTPS directly to `iras.iub.edu.bd:8079` (using the same login request the IRAS web client uses), keeps them in browser memory only for that request, and never stores, logs, or sends them to any IUB Genex server or third party. The session token is also memory-only. Only whitelisted planning fields (offered sections, own registered courses/attendance counts, degree catalogue rows, earned credits by course group, prerequisites, and program course catalogs) are kept on the device. The IRAS display name and student ID are kept only so the app can show whose snapshot is loaded. CGPA, NID, family, financial, address, email, photo, and other students' data are dropped.
 >
-> The extension makes no background or repeated requests. The student can transfer the sanitized snapshot only to the local IUB Genex `/import` page in the same browser, or export it as a JSON file; nothing is uploaded to a server. The extension is unaffiliated with IUB and shows an unofficial notice. Please let me know if this is acceptable, or whether you require changes, approved endpoints, or rate limits.
+> The extension makes no background or repeated requests. The student can transfer the sanitized snapshot only to the local IUB Genex `/import` page in the same browser; nothing is uploaded to a server. The extension is unaffiliated with IUB and shows an unofficial notice. Please let me know if this is acceptable, or whether you require changes, approved endpoints, or rate limits.
 >
 > Thank you,
 > S. M. S. Morsalin
@@ -149,7 +149,7 @@ The earlier request described passive capture only. If sending a follow-up, disc
 
 ## Build order
 
-1. **Done:** extension scaffold with sanitizer + tests; `/import` page with validation, preview, save/remove, and `localStorage` storage; Routine builder uses saved offered sections; automatic same-browser handoff from extension to `/import` (JSON upload kept as fallback).
+1. **Done:** extension scaffold with sanitizer + tests; `/import` page with validation, preview, save/remove, and `localStorage` storage; Routine builder uses saved offered sections; automatic same-browser handoff from extension to `/import`.
 2. **Done:** extension v0.3.0–v0.3.1 direct sync from the popup (local credentials/token in memory only, fixed IRAS endpoints, sender-restricted), with sync helper tests. v0.3.1 adds the IRAS `Referer` rule, serialized capture writes that ignore unexpected response shapes, a bridge content script that survives client-side navigation, live `/import` and popup refreshes, and a persisted "last IRAS import" date/time shown on `/import` and the dashboard.
 3. **Done:** partial wiring — `/attendance` can merge in-progress registered course counts (titles filled from offered sections when possible, missing titles marked, planned totals user-edited); `/advisor` shows advisor names and requirement rows from the saved catalogue; `/import` previews registered courses and catalogue rows.
 4. **Done (v0.4.0):** expanded sync to credits by course group, prerequisites, and Foundation/Major catalogs; graded registered rows merge deterministically into `/grades` (registered row → catalog → offered fallback, explicit gaps, edit form), `/cgpa` and `/` compute CGPA locally from saved rows, `/attendance` resolves titles from the catalog, `/advisor` shows credit totals, prerequisites, and catalog courses, `/faculty` lists offered-section faculty names, and `/import` previews all datasets.

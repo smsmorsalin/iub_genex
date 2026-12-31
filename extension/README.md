@@ -82,7 +82,7 @@ extension/
 ## Privacy and safety rules
 
 - Credentials and tokens are accepted only in the extension popup for local direct sync; they stay in memory for one request only and are never persisted or logged.
-- `directSync` and `clear` messages are accepted only from the extension's own pages, not from content scripts or web pages.
+- `directSync` messages are accepted only from the extension's own pages, not from content scripts or web pages.
 - Direct sync calls only fixed `https://iras.iub.edu.bd:8079` URLs for the signed-in user's own profile-derived ID; no arbitrary URLs, no polling, no other student's data.
 - IRAS rejects direct API requests that do not carry its own site as `Referer`. A `declarativeNetRequestWithHostAccess` rule sets `Referer: https://irasv1.iub.edu.bd/` only on this extension's `xmlhttprequest`/`other` calls to `https://iras.iub.edu.bd:8079/`; it does not add credentials, open new hosts, or touch normal browsing requests.
 - No background polling or repeated calls to IRAS. Requests run only after the user starts a sync from the popup.
