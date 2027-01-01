@@ -16,7 +16,7 @@ import { OWNER_PORTFOLIO_URL } from "@/lib/site";
 
 const PRIVACY_POINTS = [
   "The IUB Genex web app never receives IRAS passwords, cookies, or tokens. The optional local extension can sign in to IRAS for your own account from its popup; credentials and tokens stay in extension memory only for that request, are never stored or logged, and go only to iras.iub.edu.bd.",
-  "Academic records (grades, attendance, calculator rows, IRAS snapshots) stay in this browser. Community modules are optional and use a separate verified @iub.edu.bd Google sign-in.",
+  "Academic records (grades, attendance, calculator rows, IRAS snapshots) stay in this browser. Community modules are optional and use a separate verified @iub.edu.bd Google sign-in; non-IUB admin accounts are allowed only when explicitly allowlisted.",
   "Community content (ideas, anonymous faculty reviews, feedback, profile display name) is stored in the community backend and protected by database access rules. Public reviews never show reviewer identity.",
   "Never fetch another student's data.",
   "Do not collect NID, family, address, income, or payment data.",
@@ -167,7 +167,7 @@ export default function SettingsPage() {
             Independent University, Bangladesh. Local academic tools store data
             in browser storage and never call IRAS directly. Optional community
             modules use a Supabase backend with verified @iub.edu.bd Google
-            sign-in.
+            sign-in, plus explicitly allowlisted admins for the admin console.
           </p>
           <a
             href={OWNER_PORTFOLIO_URL}

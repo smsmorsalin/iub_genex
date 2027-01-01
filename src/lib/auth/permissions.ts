@@ -7,7 +7,8 @@ export const MODERATOR_PERMISSIONS = [
   {
     key: "ideas.moderate",
     label: "Moderate ideas",
-    description: "Change idea and comment moderation status.",
+    description:
+      "Change idea and comment moderation status and post official ideas/comments from the moderator portal.",
   },
   {
     key: "ideas.pin",
@@ -67,6 +68,18 @@ export function hasPermission(
 
 export function isOwner(access: AccessInfo | null | undefined): boolean {
   return Boolean(access?.is_owner);
+}
+
+/**
+ * Verified IUB students/moderators get ordinary community access. An
+ * allowlisted owner may sign in on a non-IUB Google account for admin access
+ * without gaining student community permissions (database checks still require
+ * is_iub_user() for community actions).
+ */
+export function canUseAuthenticatedApp(
+  access: AccessInfo | null | undefined,
+): boolean {
+  return Boolean(access && (access.is_iub_user || access.is_owner));
 }
 
 export function canAccessModeratorPortal(

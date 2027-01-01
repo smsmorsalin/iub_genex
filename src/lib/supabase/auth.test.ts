@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  hasVerifiedEmailIdentity,
   hasVerifiedIubIdentity,
   IUB_EMAIL_DOMAIN,
+  isEmailAddress,
   isIubEmail,
   sanitizeNextPath,
 } from "./auth";
@@ -50,6 +52,34 @@ describe("IUB email verification", () => {
       }),
     ).toBe(false);
     expect(hasVerifiedIubIdentity(null)).toBe(false);
+  });
+
+  it("checks verified identities for allowlisted non-IUB admin accounts", () => {
+    expect(isEmailAddress("admin@gmail.com")).toBe(true);
+    expect(isEmailAddress("  Admin@Example.COM ")).toBe(true);
+    expect(isEmailAddress("not-an-email")).toBe(false);
+    expect(isEmailAddress("@gmail.com")).toBe(false);
+    expect(isEmailAddress("a b@gmail.com")).toBe(false);
+    expect(
+      hasVerifiedEmailIdentity({
+        email: "admin@gmail.com",
+        email_confirmed_at: "2026-12-31T00:00:00.000Z",
+      }),
+    ).toBe(true);
+    expect(hasVerifiedEmailIdentity({ email: "admin@gmail.com" })).toBe(false);
+    expect(
+      hasVerifiedEmailIdentity({
+        email: "admin@gmail.com",
+        confirmed_at: "2026-12-31T00:00:00.000Z",
+      }),
+    ).toBe(true);
+    // The IUB-specific helper still rejects non-IUB Gmail identities.
+    expect(
+      hasVerifiedIubIdentity({
+        email: "admin@gmail.com",
+        email_confirmed_at: "2026-12-31T00:00:00.000Z",
+      }),
+    ).toBe(false);
   });
 });
 

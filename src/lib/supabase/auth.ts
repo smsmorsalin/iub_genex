@@ -11,6 +11,12 @@ export function isIubEmail(email: string | null | undefined): boolean {
   return /^[^\s@]+@iub\.edu\.bd$/.test(normalized);
 }
 
+export function isEmailAddress(email: string | null | undefined): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+$/.test(normalized);
+}
+
 export function sanitizeNextPath(next: string | null | undefined): string {
   if (!next) return "/";
   if (!next.startsWith("/") || next.startsWith("//") || next.includes("\\")) {
@@ -49,8 +55,10 @@ export async function signInWithGoogle(nextPath = "/"): Promise<void> {
     options: {
       redirectTo,
       queryParams: {
-        // Hint only; the database enforces the exact verified email domain.
-        hd: IUB_EMAIL_DOMAIN,
+        // Do not restrict the Google account chooser to @iub.edu.bd here:
+        // explicitly allowlisted admins may use another Google account. The
+        // database trigger and RLS helpers still enforce the exact domain for
+        // ordinary community access.
         prompt: "select_account",
       },
     },
@@ -69,6 +77,16 @@ export async function signOut(): Promise<void> {
   if (!supabase) return;
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
+}
+
+export function hasVerifiedEmailIdentity(user: {
+  email?: string | null;
+  email_confirmed_at?: string | null;
+  confirmed_at?: string | null;
+} | null): boolean {
+  if (!user) return false;
+  if (!isEmailAddress(user.email)) return false;
+  return Boolean(user.email_confirmed_at ?? user.confirmed_at);
 }
 
 export function hasVerifiedIubIdentity(user: {

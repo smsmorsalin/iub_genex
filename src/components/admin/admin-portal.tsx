@@ -6,7 +6,9 @@ import {
   BarChart3,
   ClipboardList,
   History,
+  Mail,
   ShieldCheck,
+  Trash2,
   UserCog,
   UserPlus,
 } from "lucide-react";
@@ -24,6 +26,7 @@ import {
   LoadingRow,
   formatCommunityDate,
 } from "@/components/community/community-ui";
+import { PortalIdeaComposer } from "@/components/community/portal-idea-composer";
 import {
   MODERATOR_PERMISSIONS,
   isOwner,
@@ -31,9 +34,14 @@ import {
 } from "@/lib/auth/permissions";
 import { captureError } from "@/lib/monitoring";
 import { friendlyError } from "@/lib/supabase/errors";
+import { isEmailAddress, isIubEmail } from "@/lib/supabase/auth";
 import {
   adminFindUsers,
+  adminGrantAdminEmail,
+  adminGrantModeratorAccess,
+  adminListAdminAccess,
   adminListModerators,
+  adminRevokeAdminEmail,
   assignModeratorTask,
   getDashboardMetrics,
   grantModeratorPermission,
@@ -42,6 +50,7 @@ import {
   listSystemEvents,
   revokeModeratorPermission,
   revokeModeratorRole,
+  type AdminAccessEntry,
   type AdminUserLookup,
   type AuditLogEntry,
   type DashboardMetrics,
@@ -226,6 +235,200 @@ function DashboardSection() {
   );
 }
 
+function AdminAccessManager() {
+  const [entries, setEntries] = useState<AdminAccessEntry[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setEntries(await adminListAdminAccess());
+    } catch (caught) {
+      captureError(caught);
+      setError(friendlyError(caught));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void load();
+    });
+    return () => {
+      active = false;
+    };
+  }, [load]);
+
+  async function handleAdd(event: FormEvent) {
+    event.preventDefault();
+    const normalized = email.trim().toLowerCase();
+    if (!isEmailAddress(normalized)) {
+      setError("Enter a valid Google email address.");
+      setNotice(null);
+      return;
+    }
+    setBusy("add");
+    setError(null);
+    setNotice(null);
+    try {
+      await adminGrantAdminEmail(normalized);
+      setEmail("");
+      setNotice(
+        isIubEmail(normalized)
+          ? `${normalized} can now sign in as an admin.`
+          : `${normalized} is allowlisted for admin sign-in with a non-IUB Google account.`,
+      );
+      await load();
+    } catch (caught) {
+      captureError(caught);
+      setError(friendlyError(caught));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleRemove(entry: AdminAccessEntry) {
+    if (entry.is_self) return;
+    if (!window.confirm(`Remove admin access for ${entry.email}?`)) return;
+    setBusy(`remove:${entry.email}`);
+    setError(null);
+    setNotice(null);
+    try {
+      await adminRevokeAdminEmail(entry.email);
+      setNotice(`Removed admin access for ${entry.email}.`);
+      await load();
+    } catch (caught) {
+      captureError(caught);
+      setError(friendlyError(caught));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section className="card p-5 sm:p-6">
+      <div className="flex items-center gap-2.5">
+        <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-soft text-brand">
+          <Mail className="h-[18px] w-[18px]" />
+        </span>
+        <div>
+          <p className="eyebrow">Admin access</p>
+          <h2 className="text-base font-semibold tracking-tight text-ink">
+            Administrators
+          </h2>
+        </div>
+      </div>
+      <p className="mt-2 max-w-3xl text-[11px] leading-5 text-muted">
+        Add the exact Google email for another platform admin. Non-IUB Gmail
+        accounts can only sign in when listed here. Admins must sign in with
+        that Google account and verify their email; ordinary community actions
+        still require a verified @iub.edu.bd account.
+      </p>
+
+      {error && (
+        <div className="mt-3">
+          <ErrorNote message={error} />
+        </div>
+      )}
+      {notice && (
+        <p role="status" className="mt-3 text-xs text-success">
+          {notice}
+        </p>
+      )}
+
+      <form onSubmit={handleAdd} className="mt-4 flex flex-wrap gap-2">
+        <input
+          type="email"
+          className="input h-9 max-w-sm flex-1 text-xs"
+          value={email}
+          onChange={(event) => {
+            setEmail(event.target.value);
+            setError(null);
+            setNotice(null);
+          }}
+          placeholder="admin@gmail.com"
+          aria-label="Admin Google email"
+        />
+        <button
+          type="submit"
+          disabled={busy === "add"}
+          className="btn btn-secondary h-9 px-3 text-xs"
+        >
+          <UserPlus className="h-3.5 w-3.5" />
+          {busy === "add" ? "Adding..." : "Add admin"}
+        </button>
+      </form>
+
+      <div className="mt-5 border-t border-line pt-4">
+        <p className="text-xs font-semibold text-ink">
+          Current admin access ({entries.length})
+        </p>
+        {loading && entries.length === 0 ? (
+          <LoadingRow label="Loading admins..." />
+        ) : entries.length === 0 ? (
+          <p className="mt-2 text-[11px] text-muted">
+            No admin accounts listed yet.
+          </p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {entries.map((entry) => (
+              <li
+                key={`${entry.source}:${entry.email}`}
+                className="card-soft flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-1.5 font-semibold text-ink">
+                    <span className="break-all">{entry.email}</span>
+                    {entry.is_self && (
+                      <span className="badge badge-brand">You</span>
+                    )}
+                    {entry.source === "email" && (
+                      <span className="badge">Email allowlist</span>
+                    )}
+                    {entry.source === "user_id" && (
+                      <span className="badge">User-id allowlist</span>
+                    )}
+                    {!entry.is_confirmed && (
+                      <span className="badge badge-warning">
+                        Waiting for first sign-in
+                      </span>
+                    )}
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-muted">
+                    {entry.display_name ? `${entry.display_name} · ` : ""}
+                    Added {formatCommunityDate(entry.created_at)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={entry.is_self || busy === `remove:${entry.email}`}
+                  title={
+                    entry.is_self
+                      ? "You cannot remove your own admin access"
+                      : undefined
+                  }
+                  onClick={() => void handleRemove(entry)}
+                  className="btn btn-ghost h-8 px-3 text-[11px] text-danger"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {busy === `remove:${entry.email}` ? "Removing..." : "Remove"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function UserManagement({
   onModeratorsChanged,
 }: {
@@ -240,6 +443,8 @@ function UserManagement({
   const [moderators, setModerators] = useState<ModeratorSummary[]>([]);
   const [moderatorsTotal, setModeratorsTotal] = useState(0);
   const [moderatorsLoading, setModeratorsLoading] = useState(false);
+  const [newModeratorEmail, setNewModeratorEmail] = useState("");
+  const [newPermissions, setNewPermissions] = useState<ModeratorPermission[]>([]);
 
   const loadModerators = useCallback(async (offset = 0) => {
     setModeratorsLoading(true);
@@ -332,6 +537,40 @@ function UserManagement({
     }
   }
 
+  async function handleCreateModerator(event: FormEvent) {
+    event.preventDefault();
+    const normalized = newModeratorEmail.trim().toLowerCase();
+    if (!isIubEmail(normalized)) {
+      setError("Moderators must use a verified @iub.edu.bd account.");
+      setNotice(null);
+      return;
+    }
+    if (newPermissions.length === 0) {
+      setError("Select at least one task access permission.");
+      setNotice(null);
+      return;
+    }
+    setBusyId("create-moderator");
+    setError(null);
+    setNotice(null);
+    try {
+      await adminGrantModeratorAccess(normalized, newPermissions);
+      setNewModeratorEmail("");
+      setNewPermissions([]);
+      setNotice(`Moderator access granted to ${normalized}.`);
+      await loadModerators(0);
+      onModeratorsChanged?.();
+      if (query.trim().length >= 2) {
+        setResults(await adminFindUsers(query.trim(), 25));
+      }
+    } catch (caught) {
+      captureError(caught);
+      setError(friendlyError(caught));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
     <section className="card p-5 sm:p-6">
       <div className="flex items-center gap-2.5">
@@ -346,9 +585,10 @@ function UserManagement({
         </div>
       </div>
       <p className="mt-2 max-w-3xl text-[11px] leading-5 text-muted">
-        Grant the moderator role first, then grant only the granular permissions
-        that person needs. Role alone grants nothing. Owner access is controlled
-        manually in the database allowlist and cannot be granted here.
+        Create a moderator with only the task permissions that person needs, or
+        search existing IUB accounts to adjust roles. Role alone grants
+        nothing. Admin/owner access is managed in the Administrators section
+        above.
       </p>
 
       {error && (
@@ -361,6 +601,77 @@ function UserManagement({
           {notice}
         </p>
       )}
+
+      <form
+        onSubmit={handleCreateModerator}
+        className="mt-4 rounded-xl border border-line bg-surface-2/60 p-3.5"
+      >
+        <p className="text-xs font-semibold text-ink">
+          Create moderator with task access
+        </p>
+        <p className="mt-1 text-[11px] leading-5 text-muted">
+          The person must first sign in once with their verified @iub.edu.bd
+          Google account. Select only the tasks they need.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <input
+            type="email"
+            className="input h-9 max-w-sm flex-1 text-xs"
+            value={newModeratorEmail}
+            onChange={(event) => {
+              setNewModeratorEmail(event.target.value);
+              setError(null);
+              setNotice(null);
+            }}
+            placeholder="name@iub.edu.bd"
+            aria-label="Moderator IUB email"
+          />
+        </div>
+        <fieldset className="mt-3">
+          <legend className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+            Task access
+          </legend>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {MODERATOR_PERMISSIONS.map((permission) => {
+              const selected = newPermissions.includes(permission.key);
+              return (
+                <button
+                  key={permission.key}
+                  type="button"
+                  title={permission.description}
+                  disabled={busyId === "create-moderator"}
+                  aria-pressed={selected}
+                  onClick={() =>
+                    setNewPermissions((current) =>
+                      current.includes(permission.key)
+                        ? current.filter((key) => key !== permission.key)
+                        : [...current, permission.key],
+                    )
+                  }
+                  className={
+                    selected
+                      ? "rounded-lg border border-brand bg-brand-soft px-2.5 py-1.5 text-[11px] font-medium text-brand"
+                      : "rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[11px] text-muted hover:text-ink"
+                  }
+                >
+                  {selected ? "✓ " : ""}
+                  {permission.label}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+        <button
+          type="submit"
+          disabled={busyId === "create-moderator"}
+          className="btn btn-primary mt-3 h-9 px-3 text-xs"
+        >
+          <UserPlus className="h-3.5 w-3.5" />
+          {busyId === "create-moderator"
+            ? "Creating moderator..."
+            : "Create moderator access"}
+        </button>
+      </form>
 
       <form onSubmit={handleSearch} className="mt-4 flex flex-wrap gap-2">
         <input
@@ -467,7 +778,7 @@ function UserManagement({
                 </div>
                 <fieldset className="mt-3">
                   <legend className="text-[10px] font-semibold uppercase tracking-wide text-muted">
-                    Permissions (not granted by the role)
+                    Task access (not granted by the role)
                   </legend>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {MODERATOR_PERMISSIONS.map((permission) => {
@@ -910,14 +1221,16 @@ export function AdminPortal() {
           </div>
         </div>
         <p className="mt-2 max-w-3xl text-[11px] leading-5 text-muted">
-          Owner access is provisioned manually in the database allowlist and is
-          never granted from the browser. Owner-only actions include user
-          management, role and moderator permission management, system logs, and
+          Admin/owner access is managed by allowlisted Google emails. Add other
+          admins and create moderators with explicit task access below; every
+          change is audited. Owner-only actions also include system logs and
           owner-level pinning by default. Keep this URL private.
         </p>
       </section>
 
       <DashboardSection />
+      <PortalIdeaComposer role="admin" />
+      <AdminAccessManager />
       <UserManagement
         onModeratorsChanged={() => {
           void refreshModerators();

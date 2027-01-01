@@ -33,6 +33,7 @@ import {
   canAccessModeratorPortal,
   isOwner,
 } from "@/lib/auth/permissions";
+import { showAccountControlsOnPath } from "@/lib/auth/routes";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
 import type { IrasBridgeBundle } from "@/lib/iras";
 
@@ -262,6 +263,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     signIn,
     signOut,
   } = useAuth();
+  const showAccountControls = showAccountControlsOnPath(pathname);
 
   return (
     <ThemeProvider>
@@ -330,7 +332,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </span>
                 )}
               </div>
-              {configured && (
+              {configured && showAccountControls && (
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   {status === "loading" && (
                     <span className="text-[11px] text-muted">

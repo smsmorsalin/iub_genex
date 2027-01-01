@@ -18,6 +18,16 @@ export type ModeratorSummary = {
   completed_assignments: number;
 };
 
+export type AdminAccessEntry = {
+  email: string;
+  user_id: string | null;
+  display_name: string | null;
+  is_confirmed: boolean;
+  source: "email" | "user_id";
+  is_self: boolean;
+  created_at: string;
+};
+
 export type DashboardMetrics = {
   users: { total: number; new_7d: number; new_30d: number };
   ideas: {
@@ -100,6 +110,47 @@ export async function adminFindUsers(
   });
   if (error) throw error;
   return (data ?? []) as AdminUserLookup[];
+}
+
+export async function adminListAdminAccess(): Promise<AdminAccessEntry[]> {
+  const { data, error } = await requireSupabase().rpc(
+    "admin_list_admin_access",
+  );
+  if (error) throw error;
+  return ((data ?? []) as AdminAccessEntry[]).map((row) => ({
+    ...row,
+    is_confirmed: Boolean(row.is_confirmed),
+    is_self: Boolean(row.is_self),
+  }));
+}
+
+export async function adminGrantAdminEmail(email: string): Promise<void> {
+  const { error } = await requireSupabase().rpc("admin_grant_admin_email", {
+    p_email: email.trim().toLowerCase(),
+  });
+  if (error) throw error;
+}
+
+export async function adminRevokeAdminEmail(email: string): Promise<void> {
+  const { error } = await requireSupabase().rpc("admin_revoke_admin_email", {
+    p_email: email.trim().toLowerCase(),
+  });
+  if (error) throw error;
+}
+
+export async function adminGrantModeratorAccess(
+  email: string,
+  permissions: ModeratorPermission[],
+): Promise<string> {
+  const { data, error } = await requireSupabase().rpc(
+    "admin_grant_moderator_access",
+    {
+      p_email: email.trim().toLowerCase(),
+      p_permissions: permissions,
+    },
+  );
+  if (error) throw error;
+  return data as string;
 }
 
 export async function adminListModerators(

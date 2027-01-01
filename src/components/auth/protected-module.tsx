@@ -61,13 +61,16 @@ export function ProtectedModule({
   children,
   title = "Community access",
   localFallback,
+  scope = "community",
 }: {
   children: ReactNode;
   title?: string;
   localFallback?: ReactNode;
+  scope?: "community" | "operations";
 }) {
-  const { status, error, signOut, refreshAccess, busy } = useAuth();
+  const { status, error, signOut, refreshAccess, busy, access } = useAuth();
   const pathname = usePathname();
+  const isOperations = scope === "operations";
 
   if (status === "disabled") {
     return (
@@ -91,9 +94,13 @@ export function ProtectedModule({
     return (
       <StateCard
         icon={<Loader2 className="h-5 w-5 animate-spin" />}
-        title="Checking your IUB account"
+        title={isOperations ? "Checking your account" : "Checking your IUB account"}
       >
-        <p>Verifying your session and community access...</p>
+        <p>
+          {isOperations
+            ? "Verifying your session and access..."
+            : "Verifying your session and community access..."}
+        </p>
       </StateCard>
     );
   }
@@ -138,9 +145,16 @@ export function ProtectedModule({
         title="You do not have access"
       >
         <p>
-          Community modules are limited to verified{" "}
-          <span className="font-medium text-ink-2">@iub.edu.bd</span> Google
-          accounts. We do not show whether a specific account is allowed.
+          {isOperations
+            ? "This area is limited to authorized platform owners and permitted moderators. We do not show whether a specific account is allowed."
+            : (
+              <>
+                Community modules are limited to verified{" "}
+                <span className="font-medium text-ink-2">@iub.edu.bd</span>{" "}
+                Google accounts. We do not show whether a specific account is
+                allowed.
+              </>
+            )}
         </p>
         <div className="flex flex-wrap gap-2">
           <button
@@ -156,6 +170,40 @@ export function ProtectedModule({
     );
   }
 
+  if (
+    status === "authenticated" &&
+    !isOperations &&
+    access &&
+    !access.is_iub_user
+  ) {
+    return (
+      <div className="space-y-5">
+        <StateCard
+          icon={<UserRound className="h-5 w-5" />}
+          title="Community access requires a verified IUB account"
+        >
+          <p>
+            This signed-in admin account can use the admin console, but
+            ordinary community modules are limited to verified{" "}
+            <span className="font-medium text-ink-2">@iub.edu.bd</span> Google
+            accounts.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              disabled={busy}
+              className="btn btn-secondary"
+            >
+              Sign out
+            </button>
+          </div>
+        </StateCard>
+        {localFallback}
+      </div>
+    );
+  }
+
   if (status === "signed_out") {
     return (
       <StateCard
@@ -163,9 +211,9 @@ export function ProtectedModule({
         title={title}
       >
         <p>
-          Sign in with your verified IUB Google account to browse and
-          contribute to community modules. This is IUB Genex&apos;s own login,
-          not IRAS, and it never asks for your IRAS password.
+          {isOperations
+            ? "Sign in with an authorized Google account to continue. This is IUB Genex's own login, not IRAS, and it never asks for your IRAS password."
+            : "Sign in with your verified IUB Google account to browse and contribute to community modules. This is IUB Genex's own login, not IRAS, and it never asks for your IRAS password."}
         </p>
         <GoogleSignInButton nextPath={pathname || "/"} />
         {error && (

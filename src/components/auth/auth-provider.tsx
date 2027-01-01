@@ -13,13 +13,16 @@ import {
 import type { User } from "@supabase/supabase-js";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
 import {
-  hasVerifiedIubIdentity,
+  hasVerifiedEmailIdentity,
   signInWithGoogle,
   signOut as signOutOfSupabase,
 } from "@/lib/supabase/auth";
 import { friendlyError } from "@/lib/supabase/errors";
 import { getMyAccess, updateMyDisplayName } from "@/lib/services/admin";
-import type { AccessInfo } from "@/lib/auth/permissions";
+import {
+  canUseAuthenticatedApp,
+  type AccessInfo,
+} from "@/lib/auth/permissions";
 import { initMonitoring } from "@/lib/monitoring";
 
 export type AuthStatus =
@@ -60,7 +63,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loadAccessForUser = useCallback(async (currentUser: User) => {
     const supabase = getSupabase();
     if (!supabase) return;
-    if (!hasVerifiedIubIdentity(currentUser)) {
+    // Any verified Google email may query access so an explicitly allowlisted
+    // non-IUB admin can reach the owner console. The database still rejects
+    // non-allowlisted non-IUB accounts and only grants is_owner to allowlisted
+    // identities; ordinary community access still requires is_iub_user.
+    if (!hasVerifiedEmailIdentity(currentUser)) {
       if (!mountedRef.current) return;
       setAccess(null);
       setDisplayName(null);
@@ -70,7 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const accessInfo = await getMyAccess();
       if (!mountedRef.current) return;
-      if (!accessInfo.is_iub_user) {
+      if (!canUseAuthenticatedApp(accessInfo)) {
         setAccess(null);
         setDisplayName(null);
         setStatus("unauthorized");

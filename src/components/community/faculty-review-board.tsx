@@ -196,8 +196,10 @@ function RankingGroupCard({
 }
 
 export function FacultyReviewBoard() {
-  const { configured, status, signIn, busy } = useAuth();
+  const { configured, status, access, signIn, busy } = useAuth();
   const pathname = usePathname();
+  const isCommunityMember =
+    status === "authenticated" && Boolean(access?.is_iub_user);
   const [showLocalDemo, setShowLocalDemo] = useState(
     CAN_SHOW_LOCAL_DEMO && !configured,
   );
@@ -289,7 +291,7 @@ export function FacultyReviewBoard() {
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
-      if (status !== "authenticated") {
+      if (!isCommunityMember) {
         setMyVotes(new Set());
         return;
       }
@@ -304,7 +306,7 @@ export function FacultyReviewBoard() {
     return () => {
       active = false;
     };
-  }, [configured, status]);
+  }, [configured, isCommunityMember]);
 
   const groups = useMemo(() => groupFacultyRankings(rows), [rows]);
   const myGroups = useMemo(
@@ -387,6 +389,12 @@ export function FacultyReviewBoard() {
       return;
     }
     if (status !== "authenticated" || votingId) return;
+    if (!isCommunityMember) {
+      setActionError(
+        "Only verified @iub.edu.bd Google accounts can star-vote for faculty.",
+      );
+      return;
+    }
 
     setVotingId(facultyId);
     setActionError(null);
@@ -418,22 +426,24 @@ export function FacultyReviewBoard() {
   }
 
   const signInHint =
-    status === "authenticated"
+    isCommunityMember
       ? "Tap a star to add or remove your vote. Rankings update instantly."
-      : status === "signed_out"
-        ? "Sign in with your verified @iub.edu.bd Google account to star-vote. Viewing the ranking is public."
-        : status === "unauthorized"
-          ? "Only verified @iub.edu.bd Google accounts can star-vote."
-          : status === "loading"
-            ? "Checking your sign-in status..."
-            : "Sign-in is temporarily unavailable.";
+      : status === "authenticated"
+        ? "Only verified @iub.edu.bd Google accounts can star-vote."
+        : status === "signed_out"
+          ? "Sign in with your verified @iub.edu.bd Google account to star-vote. Viewing the ranking is public."
+          : status === "unauthorized"
+            ? "Only verified @iub.edu.bd Google accounts can star-vote."
+            : status === "loading"
+              ? "Checking your sign-in status..."
+              : "Sign-in is temporarily unavailable.";
 
   const voteDisabledBase =
     !configured || showLocalDemo || status === "loading" || busy;
 
   const filterLabel = FILTER_LABELS[filterMode];
   const myFilterDisabled = !studentContext.hasSnapshotCourses;
-  const votedFilterDisabled = status !== "authenticated";
+  const votedFilterDisabled = !isCommunityMember;
 
   return (
     <section className="card p-5 sm:p-6">

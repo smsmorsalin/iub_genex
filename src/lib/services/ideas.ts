@@ -122,6 +122,35 @@ export async function submitIdea(input: {
   return data as string;
 }
 
+export async function portalPostIdea(input: {
+  title: string;
+  body: string;
+  category: string;
+}): Promise<string> {
+  const { data, error } = await requireSupabase().rpc("portal_post_idea", {
+    p_title: input.title,
+    p_body: input.body,
+    p_category: input.category,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+export async function portalPostIdeaComment(
+  ideaId: string,
+  body: string,
+): Promise<string> {
+  const { data, error } = await requireSupabase().rpc(
+    "portal_post_idea_comment",
+    {
+      p_idea_id: ideaId,
+      p_body: body,
+    },
+  );
+  if (error) throw error;
+  return data as string;
+}
+
 export async function toggleIdeaVote(ideaId: string): Promise<boolean> {
   const { data, error } = await requireSupabase().rpc("toggle_idea_vote", {
     p_idea_id: ideaId,

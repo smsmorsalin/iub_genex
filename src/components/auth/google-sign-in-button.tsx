@@ -23,10 +23,11 @@ export function GoogleSignInButton({
         {busy ? "Opening Gmail..." : label}
       </button>
       <p className="text-[11px] leading-4 text-muted">
-        Only verified{" "}
+        Community modules are limited to verified{" "}
         <span className="font-medium text-ink-2">@iub.edu.bd</span> Google
-        accounts can access community modules. Your academic records stay in
-        this browser.
+        accounts. A non-IUB Google account can only be used if an owner
+        explicitly allowlists it for the admin console. Your academic records
+        stay in this browser.
       </p>
     </div>
   );

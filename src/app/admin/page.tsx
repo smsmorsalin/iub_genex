@@ -16,7 +16,7 @@ export default function AdminPage() {
         title="Admin"
         description="Private platform-owner console for community operations."
       />
-      <ProtectedModule title="Sign in to continue">
+      <ProtectedModule title="Sign in to continue" scope="operations">
         <AdminPortal />
       </ProtectedModule>
     </div>

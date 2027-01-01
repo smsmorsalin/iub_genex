@@ -17,15 +17,25 @@ Supabase environment variables are blank.
   start with `sb_secret_`.
 - IRAS credentials, cookies, and tokens stay only in the user's browser and the
   optional extension. They are never sent to Supabase or any IUB Genex server.
-- Google is the only sign-in provider. The `hd` query parameter is only a UX
-  hint; the database trigger and `public.is_iub_user()` enforce the exact
-  verified `@iub.edu.bd` domain (rejecting lookalike and subdomain addresses).
+- Google is the only sign-in provider. Normal login is limited to verified
+  `@iub.edu.bd` accounts. The database trigger on `auth.users` and
+  `public.is_iub_user()` enforce the exact verified domain (rejecting lookalike
+  and subdomain addresses). The only exception is an explicitly allowlisted
+  admin email in `private.admin_email_allowlist`, which may use a non-IUB
+  Google/Gmail account for admin access. Allowlisted admins can use the normal
+  login/session and the admin console, but `is_iub_user()` stays false, so
+  community student actions remain IUB-only.
 - RLS is enabled on every exposed table. Authorship, roles, permissions,
   status, timestamps, and audit rows are derived in SQL from `auth.uid()` and
   trusted database state.
-- The first platform owner is provisioned manually in SQL after signing in
-  once. Owner access comes only from the immutable `private.admin_allowlist`
-  table. There is no browser route to grant owner access.
+- The first platform admin/owner is bootstrapped manually in SQL. Owner/admin
+  access comes only from `private.admin_allowlist` (by `user_id`) or
+  `private.admin_email_allowlist` (by normalized verified email). After the
+  first admin exists, additional admin emails can be added or removed from the
+  owner console (`Admin → Administrators`) through owner-only, audited RPCs.
+  Private allowlist tables still have no direct browser grants or routes, and a
+  non-owner can never grant admin access. A permitted non-IUB admin remains
+  outside IUB community membership (`is_iub_user()` is false).
 - Moderator role alone grants nothing. The owner must grant specific
   permissions (`ideas.review`, `ideas.moderate`, `ideas.pin`,
   `reviews.review`, `reviews.moderate`, `advisors.edit`, `faculty.edit`,
@@ -79,6 +89,18 @@ Migrations live in `supabase/migrations/` and are repeatable:
    public search/pagination RPC, one-vote-per-user-per-faculty table/policy,
    and the signed-in `toggle_faculty_vote()` RPC. Viewing rankings needs only
    the public key; voting requires a verified `@iub.edu.bd` account.
+6. `0006_admin_email_allowlist.sql` — explicit admin-email allowlist for
+   permitted non-IUB Google accounts (for example, a Gmail admin), shared owner
+   helper updates, auth-trigger allowance for allowlisted admin emails, owner
+   read/view access, owner-console RPCs to manage admin emails and create
+   moderator task access, while ordinary community actions remain IUB-only.
+7. `0007_portal_idea_posts.sql` — portal-authored ideas/comments. Posts made
+   from the admin portal show `<admin display name> (admin)`; posts made from
+   the moderator portal show only `Moderator` and never the moderator's display
+   name. Normal community posting keeps the normal profile display name. An
+   IUB moderator needs the `ideas.moderate` permission to post from the
+   moderator portal; RPCs set the attribution server-side so clients cannot
+   spoof it.
 
 Apply them with the Supabase CLI:
 
@@ -120,7 +142,24 @@ new build/deploy. Leave them unset to deploy local-first mode with community
 modules disabled. Never add a Supabase service-role key or Google client secret
 to Cloudflare build variables exposed to the browser.
 
-## 4. Provision the first platform owner (manual SQL)
+## 4. Provision the first platform owner or primary admins (manual SQL)
+
+Bootstrap the initial admin/owner account(s) manually in the Supabase SQL
+editor before their first sign-in. Never commit a real owner/admin email or
+UUID to the repo. After at least one admin can open the owner console, more
+admins and permitted moderators can be managed from `Admin → Administrators`
+and `Admin → Users, roles & permissions`. Choose the allowlist that matches the
+initial account:
+
+- `private.admin_allowlist` — by `user_id`, provisioned after the account has
+  signed in once (works for verified `@iub.edu.bd` owners and any existing
+  allowlisted account).
+- `private.admin_email_allowlist` — by exact normalized email, provisioned
+  before first sign-in. This is required for a permitted non-`@iub.edu.bd`
+  Gmail/Google admin because the auth trigger must allow that email to create
+  its account. The email also grants owner access once verified.
+
+### 4A. IUB Google owner via user-id allowlist
 
 Ask the owner to sign in once with their exact IUB Google account. Then, in the
 Supabase SQL editor, verify the account and insert it into the owner allowlist.
@@ -172,20 +211,77 @@ After insertion, refresh the app; the owner account gets an owner badge and
 access to the private owner console. The allowlist table is not writable by
 browser roles.
 
+### 4B. Permitted non-IUB Gmail admin via email allowlist
+
+For an explicitly permitted admin whose Google account is not `@iub.edu.bd`
+(for example, a personal Gmail account), allowlist the exact email **before**
+their first sign-in. Replace the placeholder locally only; never commit the
+real admin email:
+
+```sql
+-- Replace placeholder locally only; never commit the real admin email.
+insert into private.admin_email_allowlist (email, created_by)
+values (lower(trim('admin@example.com')), 'manual-provisioning')
+on conflict (email) do nothing;
+```
+
+Then sign in with that exact Google account and verify the confirmed account
+row in the SQL editor:
+
+```sql
+select id, email, email_confirmed_at
+from auth.users
+where lower(email) = lower('admin@example.com')
+  and email_confirmed_at is not null;
+```
+
+The trigger permits only that allowlisted email to create the auth account and
+`handle_new_user()` creates a profile for it. After sign-in/refresh, the account
+has owner access and `is_iub_user()` remains false, so ordinary student
+community features stay unavailable to it. If the account already existed in
+`auth.users` without a profile row, insert one manually (replace email locally):
+
+```sql
+insert into public.profiles (id, display_name)
+select id, 'Admin'
+from auth.users
+where lower(email) = lower('admin@example.com')
+on conflict (id) do nothing;
+```
+
+After one admin is active, add further admins from `Admin → Administrators`
+(or delete the matching `private.admin_email_allowlist` / `private.admin_allowlist`
+row manually in SQL). The owner console cannot remove its own admin access, so
+the signed-in owner cannot accidentally lock themselves out. Changes take effect
+on the next access check or API request; existing sessions lose owner access
+immediately because `is_owner()` is evaluated server-side. Never expose either
+allowlist table directly to browser roles; only the owner-gated RPCs may touch
+them and every change is audited.
+
+Moderators remain IUB-only. In `Admin → Users, roles & permissions` an owner
+can create a moderator by entering a verified `@iub.edu.bd` email (the person
+must have signed in once first) and selecting the task permissions to grant.
+Existing moderators can have permissions toggled or be revoked there.
+Moderators sign in normally with their verified IUB account and can visit the
+normal system; the moderator portal opens only for their granted permissions.
+Granting `ideas.moderate` also lets them post official ideas/comments from the
+moderator portal, which display only as `Moderator`. Admin portal posts display
+as `<admin display name> (admin)`.
+
 **Owner loss / emergency recovery:** use Supabase project-owner dashboard
-access plus the owner's Google Workspace recovery. If the allowlist needs to be
-transferred, do it manually in the SQL editor: verify the new account's UUID
-and verified `@iub.edu.bd` email, insert the new row, then review and remove the
-old row. Never add a public backdoor or client-side role grant.
+access plus the relevant Google account recovery. If an allowlist entry needs
+to be transferred, do it manually in the SQL editor: verify the new account's
+UUID and confirmed email, insert the new row, then review and remove the old
+row. Never add a public backdoor or client-side role grant.
 
 ## 5. Cloudflare edge protections
 
 Cloudflare Access on the private owner path is recommended as an extra gate in
 front of the browser route. It does not replace Supabase RLS/owner checks, and
 Access does not protect direct Supabase REST/Auth requests. Allow only the
-owner's exact verified email identity, verify that static assets and the OAuth
-callback still load, and keep Supabase owner checks enabled even if Access is
-available. Add Cloudflare WAF rate limits for the admin route and high-risk
+owner's exact verified email identity (IUB or allowlisted Gmail admin), verify
+that static assets and the OAuth callback still load, and keep Supabase owner
+checks enabled even if Access is available. Add Cloudflare WAF rate limits for the admin route and high-risk
 community actions if abuse occurs. If you enable Turnstile later, validate
 tokens server-side (for example via a Supabase Edge Function), not only in the
 browser.
@@ -211,8 +307,25 @@ Use fictional test accounts in a staging Supabase project first; never commit
 real student data or credentials.
 
 - [ ] Run migrations on a fresh project with no SQL errors.
-- [ ] Confirm non-IUB and unverified Google accounts are rejected at sign-in and
-      at the database boundary.
+- [ ] Confirm normal non-IUB and unverified Google accounts are rejected at
+      sign-in and at the database boundary, except explicitly allowlisted admin
+      emails.
+- [ ] Confirm an allowlisted non-IUB Gmail admin can use the normal login and
+      open the owner console while `is_iub_user()` stays false and student
+      community actions (ideas/comments/reviews/feedback/reports/votes) remain
+      denied for it.
+- [ ] Confirm an owner can add/remove another admin email in the owner console
+      and cannot remove their own admin access.
+- [ ] Confirm an owner can create a moderator with selected task access from
+      the owner console; non-IUB emails are rejected for moderators.
+- [ ] Confirm a moderator can sign in and visit the normal system, and that a
+      moderator with `ideas.moderate` can post an idea/comment from the
+      moderator portal displayed only as `Moderator`.
+- [ ] Confirm an admin posting from the admin portal is displayed as
+      `<admin display name> (admin)`, while normal community posting still
+      shows the normal profile display name.
+- [ ] Confirm the Gmail login/account control is visible only on
+      `/faculty`, `/advisor`, `/ideas`, `/feedback`, and `/settings`.
 - [ ] Sign in as a normal IUB student: can submit ideas/comments/reviews/
       feedback/reports; cannot read pending ideas, hidden comments, other
       students' reviews, feedback queues, reports, audit logs, or owner tools.

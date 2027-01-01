@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MODERATOR_PERMISSIONS,
   canAccessModeratorPortal,
+  canUseAuthenticatedApp,
   hasPermission,
   isOwner,
   type AccessInfo,
@@ -76,5 +77,29 @@ describe("permission helpers", () => {
     expect(hasPermission(null, "ideas.review")).toBe(false);
     expect(canAccessModeratorPortal(null)).toBe(false);
     expect(canAccessModeratorPortal(access())).toBe(false);
+  });
+
+  it("allows a verified non-IUB account only when it is an allowlisted owner", () => {
+    const nonIubOwner = access({
+      is_iub_user: false,
+      is_owner: true,
+      roles: [],
+    });
+    expect(canUseAuthenticatedApp(nonIubOwner)).toBe(true);
+    expect(isOwner(nonIubOwner)).toBe(true);
+    expect(canAccessModeratorPortal(nonIubOwner)).toBe(true);
+    for (const permission of MODERATOR_PERMISSIONS) {
+      expect(hasPermission(nonIubOwner, permission.key)).toBe(true);
+    }
+
+    const nonIubRegular = access({
+      is_iub_user: false,
+      is_owner: false,
+      roles: [],
+    });
+    expect(canUseAuthenticatedApp(nonIubRegular)).toBe(false);
+    expect(isOwner(nonIubRegular)).toBe(false);
+    expect(canUseAuthenticatedApp(access())).toBe(true);
+    expect(canUseAuthenticatedApp(null)).toBe(false);
   });
 });

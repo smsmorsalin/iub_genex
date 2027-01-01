@@ -11,6 +11,25 @@ describe("friendlyError", () => {
       friendlyError({ message: "Only verified @iub.edu.bd accounts are allowed" }),
     ).toBe("Only verified @iub.edu.bd accounts are allowed");
     expect(
+      friendlyError({ message: "Invalid email address" }),
+    ).toBe("Invalid email address");
+    expect(
+      friendlyError({ message: "You cannot remove your own admin access" }),
+    ).toBe("You cannot remove your own admin access");
+    expect(
+      friendlyError({
+        message: "Moderators must use a verified @iub.edu.bd account",
+      }),
+    ).toBe("Moderators must use a verified @iub.edu.bd account");
+    expect(
+      friendlyError({
+        message:
+          "No verified IUB account matches that email. Ask them to sign in once first.",
+      }),
+    ).toBe(
+      "No verified IUB account matches that email. Ask them to sign in once first.",
+    );
+    expect(
       friendlyError({
         message: "You have submitted too many ideas today. Please try again later.",
       }),

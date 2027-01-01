@@ -16,7 +16,7 @@ export default function ModeratorPage() {
         title="Moderator"
         description="Private moderation queues filtered by the permissions granted to your account."
       />
-      <ProtectedModule title="Sign in to continue">
+      <ProtectedModule title="Sign in to continue" scope="operations">
         <ModeratorPortal />
       </ProtectedModule>
     </div>

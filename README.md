@@ -4,7 +4,7 @@
 
 IUB Genex is an unofficial, local-first student-support app for IUB. It helps students plan routines, understand their academic progress, track self-recorded attendance, and make sense of retakes and CGPA what-ifs. It is an independent student project and is not affiliated with or endorsed by Independent University, Bangladesh (IUB).
 
-> **Prototype status:** this repository contains a working local-first Next.js app alongside product and technical notes. Development and tests use fictional demo data; production starts with empty academic records. User-entered and synced academic records stay in local browser storage. Optional community modules use a Supabase Auth + PostgreSQL backend with row-level security, limited to verified `@iub.edu.bd` Google accounts; when the public Supabase environment variables are unset, those modules show a setup notice while the academic tools and saved IRAS snapshot views keep working. The optional IRAS Bridge extension (v0.4.5) is unofficial and supports local direct sync; credentials and tokens stay in extension memory and go only to IRAS, never to an IUB Genex server. Written IUB IT permission was requested but not received. The owner has accepted the risk of local use; users remain responsible for following IUB IT rules. Nothing here implies IUB approval, official data access, or verified current academic policy. Confirm policies with current official IUB sources before relying on it.
+> **Prototype status:** this repository contains a working local-first Next.js app alongside product and technical notes. Development and tests use fictional demo data; production starts with empty academic records. User-entered and synced academic records stay in local browser storage. Optional community modules use a Supabase Auth + PostgreSQL backend with row-level security, limited to verified `@iub.edu.bd` Google accounts, except explicitly allowlisted admin emails for the owner console; when the public Supabase environment variables are unset, those modules show a setup notice while the academic tools and saved IRAS snapshot views keep working. The optional IRAS Bridge extension (v0.4.5) is unofficial and supports local direct sync; credentials and tokens stay in extension memory and go only to IRAS, never to an IUB Genex server. Written IUB IT permission was requested but not received. The owner has accepted the risk of local use; users remain responsible for following IUB IT rules. Nothing here implies IUB approval, official data access, or verified current academic policy. Confirm policies with current official IUB sources before relying on it.
 
 ## Quick start
 
@@ -187,14 +187,14 @@ extension/                MV3 IRAS Bridge v0.4.5 (see IRAS_BRIDGE.md)
   src/                    app bridge, background sync, sync helpers, sanitizer, popup, tests
 supabase/
   config.toml             local Supabase CLI config
-  migrations/             schema, RLS, RPCs, safe views, faculty votes (0001–0005)
+  migrations/             schema, RLS, RPCs, safe views, faculty votes, admin allowlist, portal posts (0001–0007)
   seed.sql                fictional demo reference data only
 docs/SUPABASE_SETUP.md    deployment setup, migrations, OAuth, owner provisioning, Cloudflare Access
 ```
 
 ## Testing and verification
 
-- `npm test` runs **141 Vitest tests** across 19 files (plus 26 extension tests across 3 files via `npx vitest run extension/src`):
+- `npm test` runs **145 Vitest tests** across 20 files (plus 26 extension tests across 3 files via `npx vitest run extension/src`):
   - CGPA: the guide's three worked examples (`A+B = 3.50`; retake `C→A` with 3.00/30 cr = 3.20; new `A` = 3.09), W/I ignoring, empty input, demo transcript totals, latest-attempt selection, advice.
   - Attendance: 40% absence allowance, percentages, can-still-miss, recovery count, status thresholds.
   - Routine: time parsing, overlap/back-to-back/different-day clashes, unknown-time handling, sold-out sections, earliest-start and days-off filters, backup alternatives.
@@ -210,7 +210,7 @@ docs/SUPABASE_SETUP.md    deployment setup, migrations, OAuth, owner provisionin
 
 - Next.js responses set `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, a strict referrer policy, a restrictive Permissions-Policy, and HSTS. Next.js's `X-Powered-By` header is disabled.
 - Academic records stay local; there is no server-side academic data store. Records in browser `localStorage` are readable by scripts on this origin because browser storage is not an XSS boundary. Use a trusted browser profile and clear local data on shared devices.
-- When configured, the community backend enforces the exact verified `@iub.edu.bd` domain at the database trigger and RLS helper layers, uses RLS on all exposed tables, restricts sensitive views/RPCs, keeps anonymous review identity in a separate private table, and gates owner access through a manual SQL allowlist. Only the publishable/anon Supabase key is present in the browser; service-role/secret keys are refused and never belong in the build.
+- When configured, the community backend enforces the exact verified `@iub.edu.bd` domain at the database trigger and RLS helper layers, uses RLS on all exposed tables, restricts sensitive views/RPCs, keeps anonymous review identity in a separate private table, and gates owner access through manual SQL allowlists (`private.admin_allowlist` by user id or `private.admin_email_allowlist` by verified email for permitted non-IUB Google admins; ordinary community actions remain IUB-only). Only the publishable/anon Supabase key is present in the browser; service-role/secret keys are refused and never belong in the build.
 - Optional browser error reporting is off unless `NEXT_PUBLIC_SENTRY_DSN` is set, and scrubs tokens, emails, request data, and user-written content.
 - The theme bootstrap is a fixed inline script; it does not interpolate user data. A strict Content-Security-Policy still needs a nonce/hash design compatible with the deployed Next.js rendering before it can be enabled safely.
 - Extension direct sync is limited in code to fixed IRAS HTTPS endpoints, with extension-popup-only credential submission and sanitizer whitelists. The undocumented integration has no written IUB approval and has not been live-tested with real credentials.
@@ -306,7 +306,7 @@ Use one **Next.js + TypeScript** application (App Router) with **Tailwind CSS**,
 
 1. **Validate the problem:** talk with students, verify policies from official sources, identify data that can be used lawfully, and document privacy and moderation requirements.
 2. **Build a local-first prototype:** use fictional or user-entered data for the CGPA calculator, course list, and routine builder. No account or university integration is needed for this phase. — **done** (dashboard, CGPA, grades, routine builder, attendance, advice, settings, feedback, IRAS sync page, extension scaffold).
-3. **Test core correctness and usability:** add focused tests, accessibility checks, mobile testing, and clear handling of incomplete data. — **in progress** (141 tests across 19 files plus 26 extension tests, lint/build clean, manual browser checks on core routes; deeper accessibility/device testing and live extension testing still to do).
+3. **Test core correctness and usability:** add focused tests, accessibility checks, mobile testing, and clear handling of incomplete data. — **in progress** (145 tests across 20 files plus 26 extension tests, lint/build clean, manual browser checks on core routes; deeper accessibility/device testing and live extension testing still to do).
 4. **Add accounts and persistence only when needed:** define data ownership, authorization policies, deletion/export, backups, and two-account isolation tests before storing real student data. — community auth/RLS migrations implemented; applying to a live Supabase project and two-account isolation verification remain deployment tasks.
 5. **Add verified information and community tools:** use sourced content, moderation operations, reporting, and abuse controls. — ideas/faculty/advisor/feedback/reporting and private moderation/owner tools implemented; official-source seed data, live moderation staffing, and the automated bad-word bot remain before launch.
 6. **Consider integrations and AI last:** require explicit permission for university integrations, and prove that deterministic fallbacks work before enabling AI.

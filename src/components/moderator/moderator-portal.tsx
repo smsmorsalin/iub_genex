@@ -29,6 +29,7 @@ import {
   formatCommunityDate,
   statusTone,
 } from "@/components/community/community-ui";
+import { PortalIdeaComposer } from "@/components/community/portal-idea-composer";
 import {
   canAccessModeratorPortal,
   hasPermission,
@@ -1052,6 +1053,9 @@ export function ModeratorPortal() {
         </EmptyNote>
       )}
 
+      {canModerateIdeas && (
+        <PortalIdeaComposer role={owner ? "admin" : "moderator"} />
+      )}
       {canReviewIdeas && (
         <IdeasModeration
           canModerate={canModerateIdeas}
