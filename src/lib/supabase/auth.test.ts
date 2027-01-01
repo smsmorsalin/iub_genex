@@ -7,6 +7,7 @@ import {
   isIubEmail,
   sanitizeNextPath,
 } from "./auth";
+import { isLocalSupabaseUrl } from "./client";
 
 describe("IUB email verification", () => {
   it("accepts exact IUB domain addresses", () => {
@@ -88,6 +89,18 @@ describe("sanitizeNextPath", () => {
     expect(sanitizeNextPath("/")).toBe("/");
     expect(sanitizeNextPath("/ideas")).toBe("/ideas");
     expect(sanitizeNextPath("/faculty?tab=mine")).toBe("/faculty?tab=mine");
+  });
+
+  describe("local Supabase URL detection", () => {
+    it("only identifies loopback Supabase URLs as local", () => {
+      expect(isLocalSupabaseUrl("http://127.0.0.1:54321")).toBe(true);
+      expect(isLocalSupabaseUrl("http://localhost:54321")).toBe(true);
+      expect(isLocalSupabaseUrl("http://[::1]:54321")).toBe(true);
+      expect(isLocalSupabaseUrl("https://project.supabase.co")).toBe(false);
+      expect(isLocalSupabaseUrl("file://localhost/supabase")).toBe(false);
+      expect(isLocalSupabaseUrl("ftp://127.0.0.1")).toBe(false);
+      expect(isLocalSupabaseUrl("not a url")).toBe(false);
+    });
   });
 
   it("falls back to home for external or malformed redirects", () => {

@@ -18,6 +18,12 @@ export type ModeratorSummary = {
   completed_assignments: number;
 };
 
+export type PendingModeratorInvite = {
+  email: string;
+  permissions: ModeratorPermission[];
+  created_at: string;
+};
+
 export type AdminAccessEntry = {
   email: string;
   user_id: string | null;
@@ -141,7 +147,7 @@ export async function adminRevokeAdminEmail(email: string): Promise<void> {
 export async function adminGrantModeratorAccess(
   email: string,
   permissions: ModeratorPermission[],
-): Promise<string> {
+): Promise<string | null> {
   const { data, error } = await requireSupabase().rpc(
     "admin_grant_moderator_access",
     {
@@ -150,7 +156,38 @@ export async function adminGrantModeratorAccess(
     },
   );
   if (error) throw error;
-  return data as string;
+  return (data as string | null) ?? null;
+}
+
+export async function adminListModeratorInvites(): Promise<
+  PendingModeratorInvite[]
+> {
+  const { data, error } = await requireSupabase().rpc(
+    "admin_list_moderator_invites",
+  );
+  if (error) throw error;
+  return ((data ?? []) as PendingModeratorInvite[]).map((row) => ({
+    ...row,
+    permissions: Array.isArray(row.permissions) ? row.permissions : [],
+  }));
+}
+
+export async function adminRevokeModeratorInvite(email: string): Promise<void> {
+  const { error } = await requireSupabase().rpc(
+    "admin_revoke_moderator_invite",
+    { p_email: email.trim().toLowerCase() },
+  );
+  if (error) throw error;
+}
+
+export async function countOpenAssignments(userId: string): Promise<number> {
+  const { count, error } = await requireSupabase()
+    .from("moderator_assignments")
+    .select("id", { count: "exact", head: true })
+    .eq("moderator_id", userId)
+    .is("completed_at", null);
+  if (error) throw error;
+  return count ?? 0;
 }
 
 export async function adminListModerators(

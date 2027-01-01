@@ -12,6 +12,7 @@ export type CommunityFeedback = {
   created_at: string;
   updated_at: string;
   author_display_name: string;
+  automod_flags?: string[];
 };
 
 export async function submitCommunityFeedback(input: {
@@ -42,6 +43,17 @@ export async function listFeedbackQueue(offset = 0, limit = 25) {
     .range(offset, offset + limit - 1);
   if (error) throw error;
   return { items: (data ?? []) as CommunityFeedback[], total: count ?? 0 };
+}
+
+export async function countFeedbackByStatus(
+  statuses: Array<CommunityFeedback["status"]>,
+): Promise<number> {
+  const { count, error } = await requireSupabase()
+    .from("moderator_feedback_queue")
+    .select("id", { count: "exact", head: true })
+    .in("status", statuses);
+  if (error) throw error;
+  return count ?? 0;
 }
 
 export async function updateFeedbackStatus(

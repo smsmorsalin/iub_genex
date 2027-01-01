@@ -12,6 +12,22 @@ const hasSafePublicKey = Boolean(rawKey) && !rawKey.startsWith("sb_secret_");
 
 export const isSupabaseConfigured = Boolean(rawUrl && hasSafePublicKey);
 
+export function isLocalSupabaseUrl(url: string): boolean {
+  try {
+    const parsedUrl = new URL(url);
+    const isHttp = parsedUrl.protocol === "http:" || parsedUrl.protocol === "https:";
+    const isLoopback = ["localhost", "127.0.0.1", "[::1]"].includes(
+      parsedUrl.hostname,
+    );
+    return isHttp && isLoopback;
+  } catch {
+    return false;
+  }
+}
+
+export const isLocalSupabase =
+  process.env.NODE_ENV === "development" && isLocalSupabaseUrl(rawUrl);
+
 let browserClient: SupabaseClient | null = null;
 
 export function getSupabase(): SupabaseClient | null {

@@ -5,12 +5,17 @@ import {
   CheckCircle2,
   ClipboardList,
   Flag,
+  LayoutDashboard,
   Lightbulb,
   MessageSquareText,
   ShieldCheck,
   Star,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
+import {
+  BroadcastCenter,
+  useBroadcastFeed,
+} from "@/components/broadcast/broadcast-center";
 import {
   AdvisorManager,
   CourseManager,
@@ -30,6 +35,7 @@ import {
   statusTone,
 } from "@/components/community/community-ui";
 import { PortalIdeaComposer } from "@/components/community/portal-idea-composer";
+import { cn } from "@/lib/cn";
 import {
   canAccessModeratorPortal,
   hasPermission,
@@ -39,15 +45,20 @@ import { captureError } from "@/lib/monitoring";
 import { friendlyError } from "@/lib/supabase/errors";
 import {
   completeModeratorTask,
+  countOpenAssignments,
   listMyAssignments,
   type ModeratorAssignment,
 } from "@/lib/services/admin";
 import {
+  countFeedbackByStatus,
   listFeedbackQueue,
   updateFeedbackStatus,
   type CommunityFeedback,
 } from "@/lib/services/feedback";
 import {
+  countPendingPortalContent,
+  countModeratorCommentsByStatus,
+  countModeratorIdeasByStatus,
   listModeratorComments,
   listModeratorIdeas,
   moderateIdea,
@@ -58,11 +69,13 @@ import {
   type ModeratorIdeaComment,
 } from "@/lib/services/ideas";
 import {
+  countPendingReviews,
   listModeratorReviewQueue,
   moderateReview,
   type ModeratorFacultyReview,
 } from "@/lib/services/reviews";
 import {
+  countOpenReports,
   listReportsQueue,
   resolveReport,
   type CommunityReport,
@@ -165,10 +178,12 @@ function IdeasModeration({
   canModerate,
   canPin,
   owner,
+  onChanged,
 }: {
   canModerate: boolean;
   canPin: boolean;
   owner: boolean;
+  onChanged?: () => void;
 }) {
   const [items, setItems] = useState<ModeratorIdea[]>([]);
   const [total, setTotal] = useState(0);
@@ -214,6 +229,7 @@ function IdeasModeration({
       await action();
       setNotice(message);
       await load(0);
+      onChanged?.();
     } catch (caught) {
       captureError(caught);
       setError(friendlyError(caught));
@@ -269,10 +285,10 @@ function IdeasModeration({
                   <div className="mt-3 space-y-2 border-t border-line pt-2.5">
                     {canModerate && transitions.length > 0 && (
                       <div className="flex flex-wrap items-end gap-2">
-                        <label className="text-[11px] text-muted">
+                        <label className="text-xs font-medium text-ink-2">
                           New status
                           <select
-                            className="input mt-1 h-8 w-auto text-[11px]"
+                            className="input mt-1 h-9 w-auto min-w-[130px] text-xs"
                             value={selected}
                             onChange={(event) =>
                               setNextStatus((current) => ({
@@ -288,10 +304,10 @@ function IdeasModeration({
                             ))}
                           </select>
                         </label>
-                        <label className="min-w-[180px] flex-1 text-[11px] text-muted">
+                        <label className="min-w-[180px] flex-1 text-xs font-medium text-ink-2">
                           Reason (optional)
                           <input
-                            className="input mt-1 h-8 text-[11px]"
+                            className="input mt-1 h-9 text-xs"
                             value={reasons[idea.id] ?? ""}
                             maxLength={1000}
                             onChange={(event) =>
@@ -318,7 +334,7 @@ function IdeasModeration({
                               "Idea status updated.",
                             )
                           }
-                          className="btn btn-primary h-8 px-3 text-[11px]"
+                          className="btn btn-primary h-9 px-3 text-xs"
                         >
                           Update
                         </button>
@@ -357,7 +373,7 @@ function IdeasModeration({
   );
 }
 
-function CommentsModeration() {
+function CommentsModeration({ onChanged }: { onChanged?: () => void }) {
   const [items, setItems] = useState<ModeratorIdeaComment[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -401,6 +417,7 @@ function CommentsModeration() {
       await moderateIdeaComment(commentId, status);
       setNotice(`Comment marked ${status}.`);
       await load(0);
+      onChanged?.();
     } catch (caught) {
       captureError(caught);
       setError(friendlyError(caught));
@@ -476,7 +493,13 @@ function CommentsModeration() {
   );
 }
 
-function ReviewsModeration({ canModerate }: { canModerate: boolean }) {
+function ReviewsModeration({
+  canModerate,
+  onChanged,
+}: {
+  canModerate: boolean;
+  onChanged?: () => void;
+}) {
   const [items, setItems] = useState<ModeratorFacultyReview[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -521,6 +544,7 @@ function ReviewsModeration({ canModerate }: { canModerate: boolean }) {
       await moderateReview(reviewId, status, reasons[reviewId] ?? "");
       setNotice(`Review marked ${status}.`);
       await load(0);
+      onChanged?.();
     } catch (caught) {
       captureError(caught);
       setError(friendlyError(caught));
@@ -569,10 +593,10 @@ function ReviewsModeration({ canModerate }: { canModerate: boolean }) {
               </p>
               {canModerate && (
                 <div className="mt-2 space-y-2 border-t border-line pt-2.5">
-                  <label className="block text-[11px] text-muted">
+                  <label className="block text-xs font-medium text-ink-2">
                     Reason (optional)
                     <input
-                      className="input mt-1 h-8 text-[11px]"
+                      className="input mt-1 h-9 text-xs"
                       value={reasons[review.id] ?? ""}
                       maxLength={1000}
                       onChange={(event) =>
@@ -615,7 +639,7 @@ function ReviewsModeration({ canModerate }: { canModerate: boolean }) {
   );
 }
 
-function FeedbackModeration() {
+function FeedbackModeration({ onChanged }: { onChanged?: () => void }) {
   const [items, setItems] = useState<CommunityFeedback[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -659,6 +683,7 @@ function FeedbackModeration() {
       await updateFeedbackStatus(feedbackId, status);
       setNotice("Feedback status updated.");
       await load(0);
+      onChanged?.();
     } catch (caught) {
       captureError(caught);
       setError(friendlyError(caught));
@@ -706,10 +731,10 @@ function FeedbackModeration() {
                 Page: {item.page || "not specified"} · Role:{" "}
                 {item.role || "not specified"}
               </p>
-              <label className="mt-2 flex items-center gap-2 text-[11px] text-muted">
+              <label className="mt-2 flex items-center gap-2 text-xs font-medium text-ink-2">
                 Status
                 <select
-                  className="input h-8 w-auto text-[11px]"
+                  className="input h-9 w-auto min-w-[130px] text-xs"
                   value={item.status}
                   onChange={(event) =>
                     void changeStatus(
@@ -741,7 +766,7 @@ function FeedbackModeration() {
   );
 }
 
-function ReportsModeration() {
+function ReportsModeration({ onChanged }: { onChanged?: () => void }) {
   const [items, setItems] = useState<CommunityReport[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -790,6 +815,7 @@ function ReportsModeration() {
       });
       setNotice(`Report marked ${status}.`);
       await load(0);
+      onChanged?.();
     } catch (caught) {
       captureError(caught);
       setError(friendlyError(caught));
@@ -892,7 +918,13 @@ function ReportsModeration() {
   );
 }
 
-function MyAssignments({ userId }: { userId: string }) {
+function MyAssignments({
+  userId,
+  onChanged,
+}: {
+  userId: string;
+  onChanged?: () => void;
+}) {
   const [items, setItems] = useState<ModeratorAssignment[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -936,6 +968,7 @@ function MyAssignments({ userId }: { userId: string }) {
       await completeModeratorTask(id);
       setNotice("Assignment marked complete.");
       await load(0);
+      onChanged?.();
     } catch (caught) {
       captureError(caught);
       setError(friendlyError(caught));
@@ -1005,11 +1038,53 @@ function MyAssignments({ userId }: { userId: string }) {
   );
 }
 
-export function ModeratorPortal() {
-  const { access, user } = useAuth();
+type ModeratorTab =
+  | "overview"
+  | "posting"
+  | "ideas"
+  | "comments"
+  | "reviews"
+  | "feedback"
+  | "reports"
+  | "tasks"
+  | "directory";
 
-  if (!canAccessModeratorPortal(access)) return <DeniedCard />;
-  if (!access || !user) return <DeniedCard />;
+type ModeratorCounts = {
+  posting: number;
+  ideas: number;
+  comments: number;
+  reviews: number;
+  feedback: number;
+  reports: number;
+  tasks: number;
+};
+
+type ModeratorTabDef = {
+  key: ModeratorTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge?: number;
+};
+
+function ModeratorPortalContent({
+  access,
+  userId,
+}: {
+  access: import("@/lib/auth/permissions").AccessInfo;
+  userId: string;
+}) {
+  const [activeTab, setActiveTab] = useState<ModeratorTab>("overview");
+  const { unreadCount } = useBroadcastFeed();
+  const [counts, setCounts] = useState<ModeratorCounts>({
+    posting: 0,
+    ideas: 0,
+    comments: 0,
+    reviews: 0,
+    feedback: 0,
+    reports: 0,
+    tasks: 0,
+  });
+  const [countsError, setCountsError] = useState<string | null>(null);
 
   const owner = isOwner(access);
   const canReviewIdeas =
@@ -1035,6 +1110,125 @@ export function ModeratorPortal() {
     canEditFaculty ||
     owner;
 
+  const loadCounts = useCallback(async () => {
+    setCountsError(null);
+    try {
+      const [posting, ideas, comments, reviews, feedback, reports, tasks] =
+        await Promise.all([
+          canModerateIdeas
+            ? countPendingPortalContent()
+            : Promise.resolve(0),
+          canReviewIdeas
+            ? countModeratorIdeasByStatus(["pending", "under_review"])
+            : Promise.resolve(0),
+          canModerateIdeas
+            ? countModeratorCommentsByStatus(["pending"])
+            : Promise.resolve(0),
+          canReviewReviews
+            ? countPendingReviews()
+            : Promise.resolve(0),
+          canReviewFeedback
+            ? countFeedbackByStatus(["new"])
+            : Promise.resolve(0),
+          canResolveReports ? countOpenReports() : Promise.resolve(0),
+          countOpenAssignments(userId),
+        ]);
+      setCounts({ posting, ideas, comments, reviews, feedback, reports, tasks });
+    } catch (caught) {
+      captureError(caught);
+      setCountsError(friendlyError(caught));
+    }
+  }, [
+    canModerateIdeas,
+    canReviewIdeas,
+    canReviewReviews,
+    canReviewFeedback,
+    canResolveReports,
+    userId,
+  ]);
+
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void loadCounts();
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadCounts]);
+
+  const tabs: ModeratorTabDef[] = [
+    {
+      key: "overview",
+      label: "Overview",
+      icon: LayoutDashboard,
+      badge: unreadCount,
+    },
+  ];
+  if (canModerateIdeas) {
+    tabs.push({
+      key: "posting",
+      label: "Portal posting",
+      icon: Lightbulb,
+      badge: counts.posting,
+    });
+  }
+  if (canReviewIdeas) {
+    tabs.push({
+      key: "ideas",
+      label: "Idea moderation",
+      icon: ClipboardList,
+      badge: counts.ideas,
+    });
+  }
+  if (canModerateIdeas) {
+    tabs.push({
+      key: "comments",
+      label: "Idea comments",
+      icon: MessageSquareText,
+      badge: counts.comments,
+    });
+  }
+  if (canReviewReviews) {
+    tabs.push({
+      key: "reviews",
+      label: "Faculty reviews",
+      icon: Star,
+      badge: counts.reviews,
+    });
+  }
+  if (canReviewFeedback) {
+    tabs.push({
+      key: "feedback",
+      label: "Feedback",
+      icon: MessageSquareText,
+      badge: counts.feedback,
+    });
+  }
+  if (canResolveReports) {
+    tabs.push({
+      key: "reports",
+      label: "Reports",
+      icon: Flag,
+      badge: counts.reports,
+    });
+  }
+  tabs.push({
+    key: "tasks",
+    label: "My tasks",
+    icon: CheckCircle2,
+    badge: counts.tasks,
+  });
+  if (canEditAdvisors || canEditFaculty) {
+    tabs.push({
+      key: "directory",
+      label: "Directory",
+      icon: ClipboardList,
+    });
+  }
+
+  const refresh = () => void loadCounts();
+
   return (
     <div className="space-y-5">
       <div className="card-soft flex items-start gap-3 p-4">
@@ -1053,30 +1247,113 @@ export function ModeratorPortal() {
         </EmptyNote>
       )}
 
-      {canModerateIdeas && (
-        <PortalIdeaComposer role={owner ? "admin" : "moderator"} />
+      <div
+        className="flex flex-wrap gap-2"
+        role="tablist"
+        aria-label="Moderator sections"
+      >
+        {tabs.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.key;
+          const badge = tab.badge ?? 0;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                setActiveTab(tab.key);
+                refresh();
+              }}
+              className={cn(
+                "focus-ring inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition",
+                active
+                  ? "border-brand bg-brand-soft text-ink"
+                  : "border-line bg-surface-2 text-muted hover:text-ink",
+              )}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {tab.label}
+              {badge > 0 && (
+                <span className="grid min-h-4 min-w-4 place-items-center rounded-full bg-danger px-1 text-[9px] font-semibold leading-4 text-white">
+                  {badge > 99 ? "99+" : badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {countsError && <ErrorNote message={countsError} onRetry={refresh} />}
+
+      {activeTab === "overview" && (
+        <div className="space-y-5">
+          <BroadcastCenter />
+          <section className="card p-5 sm:p-6">
+            <p className="eyebrow">Overview</p>
+            <h2 className="mt-1 text-base font-semibold tracking-tight text-ink">
+              {owner ? "Owner moderation overview" : "Moderator overview"}
+            </h2>
+            <p className="mt-2 max-w-3xl text-[11px] leading-5 text-muted">
+              Use the section buttons above to jump straight into each queue.
+              Red badges show new or pending items; notifications and broadcast
+              messages for your account are shown in the card above.
+            </p>
+          </section>
+        </div>
       )}
-      {canReviewIdeas && (
+
+      {activeTab === "posting" && canModerateIdeas && (
+        <PortalIdeaComposer
+          role={owner ? "admin" : "moderator"}
+          onPosted={refresh}
+        />
+      )}
+      {activeTab === "ideas" && canReviewIdeas && (
         <IdeasModeration
           canModerate={canModerateIdeas}
           canPin={canPinIdeas}
           owner={owner}
+          onChanged={refresh}
         />
       )}
-      {canModerateIdeas && <CommentsModeration />}
-      {canReviewReviews && (
-        <ReviewsModeration canModerate={canModerateReviews} />
+      {activeTab === "comments" && canModerateIdeas && (
+        <CommentsModeration onChanged={refresh} />
       )}
-      {canReviewFeedback && <FeedbackModeration />}
-      {canResolveReports && <ReportsModeration />}
-      <MyAssignments userId={user.id} />
-      {canEditAdvisors && <AdvisorManager />}
-      {canEditFaculty && (
-        <>
-          <FacultyManager />
-          <CourseManager />
-        </>
+      {activeTab === "reviews" && canReviewReviews && (
+        <ReviewsModeration
+          canModerate={canModerateReviews}
+          onChanged={refresh}
+        />
+      )}
+      {activeTab === "feedback" && canReviewFeedback && (
+        <FeedbackModeration onChanged={refresh} />
+      )}
+      {activeTab === "reports" && canResolveReports && (
+        <ReportsModeration onChanged={refresh} />
+      )}
+      {activeTab === "tasks" && <MyAssignments userId={userId} onChanged={refresh} />}
+      {activeTab === "directory" && (
+        <div className="space-y-5">
+          {canEditAdvisors && <AdvisorManager />}
+          {canEditFaculty && (
+            <>
+              <FacultyManager />
+              <CourseManager />
+            </>
+          )}
+        </div>
       )}
     </div>
   );
+}
+
+export function ModeratorPortal() {
+  const { access, user } = useAuth();
+
+  if (!canAccessModeratorPortal(access) || !access || !user) {
+    return <DeniedCard />;
+  }
+
+  return <ModeratorPortalContent access={access} userId={user.id} />;
 }

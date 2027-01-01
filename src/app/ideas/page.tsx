@@ -11,7 +11,7 @@ export default function IdeasPage() {
       <PageHeader
         eyebrow="Community"
         title="Ideas"
-        description="A moderated ideas board for IUB: post an idea, vote, comment, and track status. Sign in with your verified IUB Google account to participate."
+        description="A moderated ideas board for IUB: post an idea, vote, comment, and track status. Sign in with your verified IUB student Google account to participate; staff accounts are read-only."
       />
       <ProtectedModule title="Sign in to explore ideas">
         <IdeasBoard />

@@ -11,6 +11,8 @@ import {
   ideaSchema,
   reportSchema,
   reviewSchema,
+  temporaryPostCommentSchema,
+  temporaryPostSchema,
 } from "./community";
 
 describe("community validation schemas", () => {
@@ -37,6 +39,39 @@ describe("community validation schemas", () => {
         title: "Valid idea title",
         body: "This description is long enough to pass.",
         category: "not-a-category",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("only blocks contact details in project-mate posts and comments", () => {
+    const projectPost = {
+      title: "Looking for project teammates",
+      body: "I am looking for two students to build a data visualization project.",
+      category: "project_mates",
+    };
+    expect(temporaryPostSchema.safeParse(projectPost).success).toBe(true);
+    expect(
+      temporaryPostSchema.safeParse({
+        ...projectPost,
+        body: "Contact me at other@example.com to join our group.",
+      }).success,
+    ).toBe(false);
+    expect(
+      temporaryPostSchema.safeParse({
+        ...projectPost,
+        body: "Call me at +1 (555) 123-4567 to join our group.",
+      }).success,
+    ).toBe(false);
+    expect(
+      temporaryPostSchema.safeParse({
+        ...projectPost,
+        category: "course_suggestion",
+        body: "Please email suggestions to course@example.com for discussion.",
+      }).success,
+    ).toBe(true);
+    expect(
+      temporaryPostCommentSchema.safeParse({
+        body: "I can help with the project; message me on Telegram.",
       }).success,
     ).toBe(false);
   });

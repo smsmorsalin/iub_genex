@@ -21,6 +21,49 @@ export const ideaSchema = z.object({
 });
 export type IdeaInput = z.infer<typeof ideaSchema>;
 
+const projectMateContactPattern =
+  /(?:[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|https?:\/\/|www\.|(?:\+?\d[\d ().-]{7,}\d)|@[a-z0-9_][a-z0-9_.]{1,}|whatsapp|telegram|signal|wechat|facebook|instagram|discord|snapchat|contact\s+me|dm\s+me)/i;
+
+export function hasProjectMateContactInfo(text: string): boolean {
+  return projectMateContactPattern.test(text);
+}
+
+export const temporaryPostSchema = z
+  .object({
+    title: trimmed(8, 160, "Title must be 8-160 characters."),
+    body: trimmed(20, 10000, "Description must be 20-10000 characters."),
+    category: z.enum(["project_mates", "faculty_review", "course_suggestion"]),
+  })
+  .superRefine((post, context) => {
+    if (
+      post.category === "project_mates" &&
+      hasProjectMateContactInfo(`${post.title}\n${post.body}`)
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["body"],
+        message:
+          "Project-mate posts cannot include email addresses, phone numbers, links, or contact handles. Your verified IUB account identifies you.",
+      });
+    }
+  });
+export type TemporaryPostInput = z.infer<typeof temporaryPostSchema>;
+
+export const temporaryPostCommentSchema = z
+  .object({
+    body: trimmed(1, 3000, "Comment must be 1-3000 characters."),
+  })
+  .superRefine((comment, context) => {
+    if (hasProjectMateContactInfo(comment.body)) {
+      context.addIssue({
+        code: "custom",
+        path: ["body"],
+        message:
+          "Project-mate comments cannot include email addresses, phone numbers, links, or contact handles. Your verified IUB account identifies you.",
+      });
+    }
+  });
+
 export const commentSchema = z.object({
   body: trimmed(1, 3000, "Comment must be 1-3000 characters."),
 });

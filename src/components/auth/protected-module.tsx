@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
+import { isStaffAccount } from "@/lib/auth/permissions";
 
 function StateCard({
   icon,
@@ -94,7 +95,7 @@ export function ProtectedModule({
     return (
       <StateCard
         icon={<Loader2 className="h-5 w-5 animate-spin" />}
-        title={isOperations ? "Checking your account" : "Checking your IUB account"}
+        title={isOperations ? "Checking your account" : "Checking your account"}
       >
         <p>
           {isOperations
@@ -151,8 +152,8 @@ export function ProtectedModule({
               <>
                 Community modules are limited to verified{" "}
                 <span className="font-medium text-ink-2">@iub.edu.bd</span>{" "}
-                Google accounts. We do not show whether a specific account is
-                allowed.
+                Google accounts and authorized staff accounts. We do not show
+                whether a specific account is allowed.
               </>
             )}
         </p>
@@ -174,7 +175,8 @@ export function ProtectedModule({
     status === "authenticated" &&
     !isOperations &&
     access &&
-    !access.is_iub_user
+    !access.is_iub_user &&
+    !isStaffAccount(access)
   ) {
     return (
       <div className="space-y-5">
@@ -183,10 +185,11 @@ export function ProtectedModule({
           title="Community access requires a verified IUB account"
         >
           <p>
-            This signed-in admin account can use the admin console, but
-            ordinary community modules are limited to verified{" "}
+            This account cannot open community modules. Ordinary members need
+            a verified{" "}
             <span className="font-medium text-ink-2">@iub.edu.bd</span> Google
-            accounts.
+            account; authorized staff accounts can open these pages in
+            read-only mode.
           </p>
           <div className="flex flex-wrap gap-2">
             <button
@@ -213,7 +216,7 @@ export function ProtectedModule({
         <p>
           {isOperations
             ? "Sign in with an authorized Google account to continue. This is IUB Genex's own login, not IRAS, and it never asks for your IRAS password."
-            : "Sign in with your verified IUB Google account to browse and contribute to community modules. This is IUB Genex's own login, not IRAS, and it never asks for your IRAS password."}
+            : "Sign in with your verified IUB Google account to browse and contribute to community modules (staff accounts are view-only). This is IUB Genex's own login, not IRAS, and it never asks for your IRAS password."}
         </p>
         <GoogleSignInButton nextPath={pathname || "/"} />
         {error && (

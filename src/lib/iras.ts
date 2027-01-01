@@ -444,8 +444,22 @@ export type IrasAttendanceSemesterOption = {
   courseCount: number;
 };
 
+// IRAS registered-course rows include one extra class in the held/total count
+// (for example, IRAS reports 33/35 for 33 attended out of 34 held classes).
+// Subtract that extra class from held only; attended is already correct.
+const IRAS_ATTENDANCE_EXTRA_HELD = 1;
+
+function adjustedIrasAttendanceCounts(
+  row: IrasRegisteredCourse,
+): { held: number; attended: number } | null {
+  if (row.held === null || row.attended === null) return null;
+  const held = Math.max(0, row.held - IRAS_ATTENDANCE_EXTRA_HELD);
+  if (held <= 0) return null;
+  return { held, attended: Math.min(row.attended, held) };
+}
+
 function hasUsableAttendanceCounts(row: IrasRegisteredCourse): boolean {
-  return row.held !== null && row.attended !== null && row.held > 0;
+  return adjustedIrasAttendanceCounts(row) !== null;
 }
 
 function compareSemesterKeys(
@@ -587,7 +601,8 @@ export function buildIrasAttendanceCandidates(
   let missingTitles = 0;
 
   for (const row of selected) {
-    if (!hasUsableAttendanceCounts(row) || row.held === null || row.attended === null) {
+    const counts = adjustedIrasAttendanceCounts(row);
+    if (!counts) {
       skipped += 1;
       continue;
     }
@@ -600,8 +615,8 @@ export function buildIrasAttendanceCandidates(
     candidates.push({
       courseId: row.courseId,
       title,
-      held: row.held,
-      attended: Math.min(row.attended, row.held),
+      held: counts.held,
+      attended: counts.attended,
       semester: row.semester,
       section: row.section,
       classTime: row.classTime,

@@ -4,15 +4,24 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   Activity,
   BarChart3,
+  BookOpen,
+  Building2,
   ClipboardList,
+  GraduationCap,
   History,
+  LayoutDashboard,
   Mail,
   ShieldCheck,
   Trash2,
   UserCog,
   UserPlus,
+  UserRound,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
+import {
+  BroadcastCenter,
+  useBroadcastFeed,
+} from "@/components/broadcast/broadcast-center";
 import {
   AdvisorManager,
   CourseManager,
@@ -26,22 +35,28 @@ import {
   LoadingRow,
   formatCommunityDate,
 } from "@/components/community/community-ui";
-import { PortalIdeaComposer } from "@/components/community/portal-idea-composer";
 import {
   MODERATOR_PERMISSIONS,
   isOwner,
   type ModeratorPermission,
 } from "@/lib/auth/permissions";
+import { cn } from "@/lib/cn";
 import { captureError } from "@/lib/monitoring";
 import { friendlyError } from "@/lib/supabase/errors";
-import { isEmailAddress, isIubEmail } from "@/lib/supabase/auth";
+import {
+  isEmailAddress,
+  isIubEmail,
+  isNonIubEmail,
+} from "@/lib/supabase/auth";
 import {
   adminFindUsers,
   adminGrantAdminEmail,
   adminGrantModeratorAccess,
   adminListAdminAccess,
+  adminListModeratorInvites,
   adminListModerators,
   adminRevokeAdminEmail,
+  adminRevokeModeratorInvite,
   assignModeratorTask,
   getDashboardMetrics,
   grantModeratorPermission,
@@ -56,6 +71,7 @@ import {
   type DashboardMetrics,
   type ModeratorAssignment,
   type ModeratorSummary,
+  type PendingModeratorInvite,
   type SystemEventRow,
 } from "@/lib/services/admin";
 
@@ -235,7 +251,7 @@ function DashboardSection() {
   );
 }
 
-function AdminAccessManager() {
+function AdminAccessManager({ onChanged }: { onChanged?: () => void }) {
   const [entries, setEntries] = useState<AdminAccessEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [email, setEmail] = useState("");
@@ -286,6 +302,7 @@ function AdminAccessManager() {
           : `${normalized} is allowlisted for admin sign-in with a non-IUB Google account.`,
       );
       await load();
+      onChanged?.();
     } catch (caught) {
       captureError(caught);
       setError(friendlyError(caught));
@@ -304,6 +321,7 @@ function AdminAccessManager() {
       await adminRevokeAdminEmail(entry.email);
       setNotice(`Removed admin access for ${entry.email}.`);
       await load();
+      onChanged?.();
     } catch (caught) {
       captureError(caught);
       setError(friendlyError(caught));
@@ -443,6 +461,8 @@ function UserManagement({
   const [moderators, setModerators] = useState<ModeratorSummary[]>([]);
   const [moderatorsTotal, setModeratorsTotal] = useState(0);
   const [moderatorsLoading, setModeratorsLoading] = useState(false);
+  const [invites, setInvites] = useState<PendingModeratorInvite[]>([]);
+  const [invitesLoading, setInvitesLoading] = useState(false);
   const [newModeratorEmail, setNewModeratorEmail] = useState("");
   const [newPermissions, setNewPermissions] = useState<ModeratorPermission[]>([]);
 
@@ -462,15 +482,29 @@ function UserManagement({
     }
   }, []);
 
+  const loadInvites = useCallback(async () => {
+    setInvitesLoading(true);
+    try {
+      setInvites(await adminListModeratorInvites());
+    } catch (caught) {
+      captureError(caught);
+      setError(friendlyError(caught));
+    } finally {
+      setInvitesLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
-      if (active) void loadModerators(0);
+      if (!active) return;
+      void loadModerators(0);
+      void loadInvites();
     });
     return () => {
       active = false;
     };
-  }, [loadModerators]);
+  }, [loadModerators, loadInvites]);
 
   async function handleSearch(event: FormEvent) {
     event.preventDefault();
@@ -540,8 +574,8 @@ function UserManagement({
   async function handleCreateModerator(event: FormEvent) {
     event.preventDefault();
     const normalized = newModeratorEmail.trim().toLowerCase();
-    if (!isIubEmail(normalized)) {
-      setError("Moderators must use a verified @iub.edu.bd account.");
+    if (!isNonIubEmail(normalized)) {
+      setError("Moderators must use a non-IUB email address.");
       setNotice(null);
       return;
     }
@@ -554,15 +588,46 @@ function UserManagement({
     setError(null);
     setNotice(null);
     try {
-      await adminGrantModeratorAccess(normalized, newPermissions);
+      const userId = await adminGrantModeratorAccess(
+        normalized,
+        newPermissions,
+      );
       setNewModeratorEmail("");
       setNewPermissions([]);
-      setNotice(`Moderator access granted to ${normalized}.`);
-      await loadModerators(0);
+      setNotice(
+        userId
+          ? `Moderator access granted to ${normalized}.`
+          : `${normalized} is invited as a moderator. Access activates the first time they sign in with that Google account.`,
+      );
+      await Promise.all([loadModerators(0), loadInvites()]);
       onModeratorsChanged?.();
       if (query.trim().length >= 2) {
         setResults(await adminFindUsers(query.trim(), 25));
       }
+    } catch (caught) {
+      captureError(caught);
+      setError(friendlyError(caught));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleRevokeInvite(invite: PendingModeratorInvite) {
+    if (
+      !window.confirm(
+        `Revoke the pending moderator invite for ${invite.email}?`,
+      )
+    ) {
+      return;
+    }
+    setBusyId(`invite:${invite.email}`);
+    setError(null);
+    setNotice(null);
+    try {
+      await adminRevokeModeratorInvite(invite.email);
+      setNotice(`Revoked moderator invite for ${invite.email}.`);
+      await Promise.all([loadModerators(0), loadInvites()]);
+      onModeratorsChanged?.();
     } catch (caught) {
       captureError(caught);
       setError(friendlyError(caught));
@@ -585,10 +650,9 @@ function UserManagement({
         </div>
       </div>
       <p className="mt-2 max-w-3xl text-[11px] leading-5 text-muted">
-        Create a moderator with only the task permissions that person needs, or
-        search existing IUB accounts to adjust roles. Role alone grants
-        nothing. Admin/owner access is managed in the Administrators section
-        above.
+        Create a non-IUB moderator with only the task permissions that person
+        needs, or search existing accounts to adjust roles. Role alone grants
+        nothing. Admin/owner access is managed in the Administrators section.
       </p>
 
       {error && (
@@ -610,8 +674,9 @@ function UserManagement({
           Create moderator with task access
         </p>
         <p className="mt-1 text-[11px] leading-5 text-muted">
-          The person must first sign in once with their verified @iub.edu.bd
-          Google account. Select only the tasks they need.
+          Moderators are invited by exact non-IUB Google email. If they have not
+          signed in yet, access activates automatically the first time they sign
+          in with that email. Select only the tasks they need.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <input
@@ -623,8 +688,8 @@ function UserManagement({
               setError(null);
               setNotice(null);
             }}
-            placeholder="name@iub.edu.bd"
-            aria-label="Moderator IUB email"
+            placeholder="name@gmail.com"
+            aria-label="Moderator non-IUB Google email"
           />
         </div>
         <fieldset className="mt-3">
@@ -673,6 +738,66 @@ function UserManagement({
         </button>
       </form>
 
+      <div className="mt-5 border-t border-line pt-4">
+        <p className="text-xs font-semibold text-ink">
+          Pending moderator invites ({invites.length})
+        </p>
+        <p className="mt-1 text-[11px] leading-5 text-muted">
+          These non-IUB Google emails are allowlisted for moderator access but
+          have not signed in yet. Access activates automatically on first
+          sign-in.
+        </p>
+        {invitesLoading && invites.length === 0 ? (
+          <LoadingRow label="Loading pending invites..." />
+        ) : invites.length === 0 ? (
+          <p className="mt-2 text-[11px] text-muted">
+            No pending moderator invites.
+          </p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {invites.map((invite) => (
+              <li
+                key={invite.email}
+                className="card-soft flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="break-all font-semibold text-ink">
+                    {invite.email}
+                  </p>
+                  <p className="mt-1 flex flex-wrap gap-1">
+                    {invite.permissions.length === 0 ? (
+                      <span className="badge">No task access yet</span>
+                    ) : (
+                      invite.permissions.map((permission) => (
+                        <span key={permission} className="badge">
+                          {MODERATOR_PERMISSIONS.find(
+                            (item) => item.key === permission,
+                          )?.label ?? permission}
+                        </span>
+                      ))
+                    )}
+                  </p>
+                  <p className="mt-1 text-[10px] text-muted">
+                    Invited {formatCommunityDate(invite.created_at)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busyId === `invite:${invite.email}`}
+                  onClick={() => void handleRevokeInvite(invite)}
+                  className="btn btn-ghost h-8 px-3 text-[11px] text-danger"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {busyId === `invite:${invite.email}`
+                    ? "Revoking..."
+                    : "Revoke invite"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
       <form onSubmit={handleSearch} className="mt-4 flex flex-wrap gap-2">
         <input
           className="input h-9 max-w-sm flex-1 text-xs"
@@ -681,7 +806,7 @@ function UserManagement({
             setQuery(event.target.value);
             setError(null);
           }}
-          placeholder="Search IUB accounts by email or display name"
+          placeholder="Search accounts by email or display name"
           aria-label="Search accounts"
         />
         <button
@@ -833,8 +958,10 @@ function UserManagement({
 
 function AssignmentManager({
   moderators,
+  onChanged,
 }: {
   moderators: ModeratorSummary[];
+  onChanged?: () => void;
 }) {
   const [moderatorId, setModeratorId] = useState("");
   const [taskType, setTaskType] =
@@ -875,6 +1002,7 @@ function AssignmentManager({
       setDueAt("");
       setNotes("");
       setNotice("Task assigned.");
+      onChanged?.();
     } catch (caught) {
       captureError(caught);
       setError(friendlyError(caught));
@@ -1180,31 +1308,101 @@ function AuditSection() {
   );
 }
 
-export function AdminPortal() {
-  const { access } = useAuth();
+type AdminTab =
+  | "overview"
+  | "admin-access"
+  | "access-control"
+  | "assignments"
+  | "departments"
+  | "advisors"
+  | "faculty"
+  | "courses"
+  | "audit";
+
+type AdminTabDef = {
+  key: AdminTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+};
+
+const ADMIN_TABS: AdminTabDef[] = [
+  { key: "overview", label: "Overview", icon: LayoutDashboard },
+  { key: "admin-access", label: "Admin access", icon: Mail },
+  { key: "access-control", label: "Access control", icon: UserCog },
+  { key: "assignments", label: "Assignments", icon: ClipboardList },
+  { key: "departments", label: "Departments", icon: Building2 },
+  { key: "advisors", label: "Advisors", icon: UserRound },
+  { key: "faculty", label: "Faculty", icon: GraduationCap },
+  { key: "courses", label: "Courses", icon: BookOpen },
+  { key: "audit", label: "Audit & events", icon: History },
+];
+
+type AdminCounts = {
+  adminAccess: number;
+  accessControl: number;
+  assignments: number;
+  audit: number;
+};
+
+const INITIAL_ADMIN_COUNTS: AdminCounts = {
+  adminAccess: 0,
+  accessControl: 0,
+  assignments: 0,
+  audit: 0,
+};
+
+function AdminPortalContent() {
+  const [activeTab, setActiveTab] = useState<AdminTab>("overview");
+  const { unreadCount } = useBroadcastFeed();
   const [moderators, setModerators] = useState<ModeratorSummary[]>([]);
+  const [counts, setCounts] = useState<AdminCounts>(INITIAL_ADMIN_COUNTS);
+  const [moderatorsError, setModeratorsError] = useState<string | null>(null);
+  const [countsError, setCountsError] = useState<string | null>(null);
 
   const refreshModerators = useCallback(async () => {
+    setModeratorsError(null);
     try {
       const result = await adminListModerators(0, 100);
       setModerators(result.items);
-    } catch {
-      // Individual sections surface their own errors.
+    } catch (caught) {
+      captureError(caught);
+      setModeratorsError(friendlyError(caught));
+    }
+  }, []);
+
+  const refreshCounts = useCallback(async () => {
+    setCountsError(null);
+    try {
+      const [access, invites, metrics] = await Promise.all([
+        adminListAdminAccess(),
+        adminListModeratorInvites(),
+        getDashboardMetrics(),
+      ]);
+      setCounts({
+        adminAccess: access.filter((entry) => !entry.is_confirmed).length,
+        accessControl: invites.length,
+        assignments: Number(metrics.assignments.open),
+        audit:
+          Number(metrics.system_events_7d.error ?? 0) +
+          Number(metrics.system_events_7d.critical ?? 0),
+      });
+    } catch (caught) {
+      captureError(caught);
+      setCountsError(friendlyError(caught));
     }
   }, []);
 
   useEffect(() => {
-    if (!isOwner(access)) return;
     let active = true;
     queueMicrotask(() => {
-      if (active) void refreshModerators();
+      if (!active) return;
+      void refreshModerators();
+      void refreshCounts();
     });
     return () => {
       active = false;
     };
-  }, [access, refreshModerators]);
-
-  if (!isOwner(access)) return <DeniedCard />;
+  }, [refreshModerators, refreshCounts]);
 
   return (
     <div className="space-y-5">
@@ -1222,26 +1420,107 @@ export function AdminPortal() {
         </div>
         <p className="mt-2 max-w-3xl text-[11px] leading-5 text-muted">
           Admin/owner access is managed by allowlisted Google emails. Add other
-          admins and create moderators with explicit task access below; every
-          change is audited. Owner-only actions also include system logs and
-          owner-level pinning by default. Keep this URL private.
+          admins and create non-IUB moderators with explicit task access below;
+          every change is audited. Post official ideas and comments from the
+          Moderator portal&apos;s Portal posting section. Keep this URL private.
         </p>
       </section>
 
-      <DashboardSection />
-      <PortalIdeaComposer role="admin" />
-      <AdminAccessManager />
-      <UserManagement
-        onModeratorsChanged={() => {
-          void refreshModerators();
-        }}
-      />
-      <AssignmentManager moderators={moderators} />
-      <DepartmentManager />
-      <AdvisorManager />
-      <FacultyManager />
-      <CourseManager />
-      <AuditSection />
+      <div
+        className="flex flex-wrap gap-2"
+        role="tablist"
+        aria-label="Admin sections"
+      >
+        {ADMIN_TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.key;
+          const badge =
+            tab.key === "overview"
+              ? unreadCount
+              : tab.key === "admin-access"
+                ? counts.adminAccess
+                : tab.key === "access-control"
+                  ? counts.accessControl
+                  : tab.key === "assignments"
+                    ? counts.assignments
+                    : tab.key === "audit"
+                      ? counts.audit
+                      : 0;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                setActiveTab(tab.key);
+                void refreshCounts();
+              }}
+              className={cn(
+                "focus-ring inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition",
+                active
+                  ? "border-brand bg-brand-soft text-ink"
+                  : "border-line bg-surface-2 text-muted hover:text-ink",
+              )}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {tab.label}
+              {badge > 0 && (
+                <span className="grid min-h-4 min-w-4 place-items-center rounded-full bg-danger px-1 text-[9px] font-semibold leading-4 text-white">
+                  {badge > 99 ? "99+" : badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {moderatorsError && (
+        <ErrorNote
+          message={moderatorsError}
+          onRetry={() => void refreshModerators()}
+        />
+      )}
+      {countsError && (
+        <ErrorNote
+          message={countsError}
+          onRetry={() => void refreshCounts()}
+        />
+      )}
+
+      {activeTab === "overview" && (
+        <div className="space-y-5">
+          <DashboardSection />
+          <BroadcastCenter />
+        </div>
+      )}
+      {activeTab === "admin-access" && (
+        <AdminAccessManager onChanged={() => void refreshCounts()} />
+      )}
+      {activeTab === "access-control" && (
+        <UserManagement
+          onModeratorsChanged={() => {
+            void refreshModerators();
+            void refreshCounts();
+          }}
+        />
+      )}
+      {activeTab === "assignments" && (
+        <AssignmentManager
+          moderators={moderators}
+          onChanged={() => void refreshCounts()}
+        />
+      )}
+      {activeTab === "departments" && <DepartmentManager />}
+      {activeTab === "advisors" && <AdvisorManager />}
+      {activeTab === "faculty" && <FacultyManager />}
+      {activeTab === "courses" && <CourseManager />}
+      {activeTab === "audit" && <AuditSection />}
     </div>
   );
+}
+
+export function AdminPortal() {
+  const { access } = useAuth();
+  if (!isOwner(access)) return <DeniedCard />;
+  return <AdminPortalContent />;
 }

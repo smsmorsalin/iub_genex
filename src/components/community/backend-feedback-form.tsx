@@ -7,6 +7,8 @@ import {
   Send,
   Star,
 } from "lucide-react";
+import { useAuth } from "@/components/auth/auth-provider";
+import { canSubmitCommunityContent } from "@/lib/auth/permissions";
 import { cn } from "@/lib/cn";
 import { captureError } from "@/lib/monitoring";
 import { friendlyError } from "@/lib/supabase/errors";
@@ -22,6 +24,9 @@ import {
 const STAR_VALUES = [1, 2, 3, 4, 5];
 
 export function BackendFeedbackForm() {
+  const { status, access } = useAuth();
+  const readOnly =
+    status === "authenticated" && !canSubmitCommunityContent(access);
   const [category, setCategory] = useState<string>(
     COMMUNITY_FEEDBACK_CATEGORIES[0],
   );
@@ -36,6 +41,11 @@ export function BackendFeedbackForm() {
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    if (readOnly) {
+      setError("Admins and moderators cannot submit community content");
+      setSubmitted(false);
+      return;
+    }
     const parsed = feedbackSchema.safeParse({
       category,
       subject,
@@ -63,6 +73,28 @@ export function BackendFeedbackForm() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (readOnly) {
+    return (
+      <section className="card animate-in p-5 sm:p-6">
+        <div className="flex items-center gap-2.5">
+          <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-soft text-brand">
+            <MessageSquarePlus className="h-[18px] w-[18px]" />
+          </span>
+          <div>
+            <p className="eyebrow">Read-only staff view</p>
+            <h2 className="text-base font-semibold tracking-tight text-ink">
+              Feedback submissions are disabled for staff
+            </h2>
+          </div>
+        </div>
+        <p className="mt-3 text-[11px] leading-5 text-muted">
+          Admin and moderator accounts can review feedback in the moderation
+          portal, but cannot submit community feedback from this page.
+        </p>
+      </section>
+    );
   }
 
   return (

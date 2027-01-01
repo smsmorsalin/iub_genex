@@ -41,7 +41,9 @@ export type MyFacultyReview = PublicFacultyReview & {
   updated_at: string;
 };
 
-export type ModeratorFacultyReview = MyFacultyReview;
+export type ModeratorFacultyReview = MyFacultyReview & {
+  automod_flags?: string[];
+};
 
 export async function listDepartments(offset = 0, limit = 100) {
   const { data, error, count } = await requireSupabase()
@@ -166,6 +168,15 @@ export async function listModeratorReviewQueue(offset = 0, limit = 25) {
     items: (data ?? []) as ModeratorFacultyReview[],
     total: count ?? 0,
   };
+}
+
+export async function countPendingReviews(): Promise<number> {
+  const { count, error } = await requireSupabase()
+    .from("moderator_review_queue")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "pending");
+  if (error) throw error;
+  return count ?? 0;
 }
 
 export async function moderateReview(

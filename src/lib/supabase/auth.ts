@@ -17,6 +17,14 @@ export function isEmailAddress(email: string | null | undefined): boolean {
   return /^[^\s@]+@[^\s@]+$/.test(normalized);
 }
 
+/**
+ * Moderators are invited by an owner using a non-IUB email address. This
+ * matches the database validation for moderator invitations.
+ */
+export function isNonIubEmail(email: string | null | undefined): boolean {
+  return isEmailAddress(email) && !isIubEmail(email);
+}
+
 export function sanitizeNextPath(next: string | null | undefined): string {
   if (!next) return "/";
   if (!next.startsWith("/") || next.startsWith("//") || next.includes("\\")) {

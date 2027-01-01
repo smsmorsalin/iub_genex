@@ -60,3 +60,137 @@ select
 from public.departments d
 where d.name = 'Demo Department of Computing (fictional)'
   and not exists (select 1 from public.advisors a where a.full_name = 'Demo Advisor (fictional)');
+
+-- ---------------------------------------------------------------------------
+-- Local-only test accounts (never use these in production).
+--
+--   admin:     test-admin@example.com      / TestPass123!
+--   moderator: test-moderator@example.com  / TestPass123!
+--   normal:    test-student@iub.edu.bd     / TestPass123!
+--
+-- The admin and moderator allowlist rows must exist before the auth.users
+-- inserts so the domain-enforcement and profile/role triggers accept them.
+-- Passwords are local test values only and are exposed by the app UI only
+-- when running development against a loopback Supabase URL. Production still
+-- signs in with Google OAuth.
+-- ---------------------------------------------------------------------------
+create extension if not exists pgcrypto with schema extensions;
+
+insert into private.admin_email_allowlist (email, created_by)
+values ('test-admin@example.com', 'local-seed')
+on conflict (email) do nothing;
+
+insert into private.moderator_email_allowlist (email, permissions, created_by)
+values (
+  'test-moderator@example.com',
+  array[
+    'ideas.review',
+    'ideas.moderate',
+    'ideas.pin',
+    'reviews.review',
+    'reviews.moderate',
+    'advisors.edit',
+    'faculty.edit',
+    'feedback.review',
+    'reports.resolve'
+  ],
+  'local-seed'
+)
+on conflict (email) do update
+  set permissions = excluded.permissions;
+
+with test_users as (
+  select *
+  from (
+    values
+      (
+        '11111111-1111-4111-8111-111111111111'::uuid,
+        'test-admin@example.com',
+        'Test Admin'
+      ),
+      (
+        '22222222-2222-4222-8222-222222222222'::uuid,
+        'test-moderator@example.com',
+        'Test Moderator'
+      ),
+      (
+        '33333333-3333-4333-8333-333333333333'::uuid,
+        'test-student@iub.edu.bd',
+        'Test Student'
+      )
+  ) as v(id, email, full_name)
+)
+insert into auth.users (
+  instance_id,
+  id,
+  aud,
+  role,
+  email,
+  encrypted_password,
+  email_confirmed_at,
+  raw_app_meta_data,
+  raw_user_meta_data,
+  created_at,
+  updated_at,
+  confirmation_token,
+  email_change,
+  email_change_token_new,
+  recovery_token
+)
+select
+  '00000000-0000-0000-0000-000000000000'::uuid,
+  t.id,
+  'authenticated',
+  'authenticated',
+  t.email,
+  extensions.crypt('TestPass123!', extensions.gen_salt('bf')),
+  now(),
+  jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email')),
+  jsonb_build_object('full_name', t.full_name, 'name', t.full_name),
+  now(),
+  now(),
+  '',
+  '',
+  '',
+  ''
+from test_users t
+where not exists (
+  select 1
+  from auth.users u
+  where u.id = t.id or lower(u.email) = t.email
+);
+
+insert into auth.identities (
+  id,
+  user_id,
+  identity_data,
+  provider,
+  provider_id,
+  last_sign_in_at,
+  created_at,
+  updated_at
+)
+select
+  gen_random_uuid(),
+  u.id,
+  jsonb_build_object(
+    'sub', u.id::text,
+    'email', u.email,
+    'email_verified', true
+  ),
+  'email',
+  u.id::text,
+  now(),
+  now(),
+  now()
+from auth.users u
+where u.id in (
+  '11111111-1111-4111-8111-111111111111'::uuid,
+  '22222222-2222-4222-8222-222222222222'::uuid,
+  '33333333-3333-4333-8333-333333333333'::uuid
+)
+  and not exists (
+    select 1
+    from auth.identities i
+    where i.user_id = u.id and i.provider = 'email'
+  );

@@ -9,6 +9,8 @@ import {
   Star,
   Users,
 } from "lucide-react";
+import { useAuth } from "@/components/auth/auth-provider";
+import { canSubmitCommunityContent } from "@/lib/auth/permissions";
 import { captureError } from "@/lib/monitoring";
 import { friendlyError } from "@/lib/supabase/errors";
 import {
@@ -65,6 +67,9 @@ export function FacultyCommunity({
 }: {
   hideDirectory?: boolean;
 }) {
+  const { status, access } = useAuth();
+  const readOnly =
+    status === "authenticated" && !canSubmitCommunityContent(access);
   const [faculty, setFaculty] = useState<FacultyRow[]>([]);
   const [facultyTotal, setFacultyTotal] = useState(0);
   const [facultyLoading, setFacultyLoading] = useState(false);
@@ -244,6 +249,10 @@ export function FacultyCommunity({
 
   async function handleSubmitReview(event: FormEvent) {
     event.preventDefault();
+    if (readOnly) {
+      setFormError("Admins and moderators cannot submit community content");
+      return;
+    }
     const parsed = reviewSchema.safeParse({
       facultyId: formFacultyId,
       courseId: formCourseId,
@@ -392,20 +401,22 @@ export function FacultyCommunity({
                       <BookOpen className="h-3.5 w-3.5" />
                       {active ? "Showing courses" : "View courses"}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFormFacultyId(item.id);
-                        setFormCourseId(
-                          (coursesByFaculty.get(item.id) ?? [])[0]?.id ?? "",
-                        );
-                        setFormOpen(true);
-                        setFormNotice(null);
-                      }}
-                      className="btn btn-ghost h-7 px-2.5 text-[11px] text-brand"
-                    >
-                      Write review
-                    </button>
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormFacultyId(item.id);
+                          setFormCourseId(
+                            (coursesByFaculty.get(item.id) ?? [])[0]?.id ?? "",
+                          );
+                          setFormOpen(true);
+                          setFormNotice(null);
+                        }}
+                        className="btn btn-ghost h-7 px-2.5 text-[11px] text-brand"
+                      >
+                        Write review
+                      </button>
+                    )}
                   </div>
                   {active && (
                     <ul className="mt-1 space-y-1 rounded-xl border border-line bg-surface-2/60 p-2.5 text-[11px] text-ink-2">
@@ -454,22 +465,24 @@ export function FacultyCommunity({
               </h2>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setFormOpen((open) => !open);
-              setFormNotice(null);
-            }}
-            className="btn btn-primary h-9 px-3 text-xs"
-          >
-            <Send className="h-3.5 w-3.5" />
-            {formOpen ? "Close review form" : "Write a review"}
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => {
+                setFormOpen((open) => !open);
+                setFormNotice(null);
+              }}
+              className="btn btn-primary h-9 px-3 text-xs"
+            >
+              <Send className="h-3.5 w-3.5" />
+              {formOpen ? "Close review form" : "Write a review"}
+            </button>
+          )}
         </div>
         <p className="mt-2 text-[11px] leading-5 text-muted">
-          Reviews are anonymous to other students and moderators. A private
-          identity record is kept only for abuse handling and moderation. One
-          review per student is not verified beyond your IUB account.
+          {readOnly
+            ? "Read-only staff view: admin and moderator accounts can read published faculty reviews but cannot submit reviews or reports."
+            : "Reviews are anonymous to other students and moderators. A private identity record is kept only for abuse handling and moderation. One review per student is not verified beyond your IUB account."}
         </p>
 
         {formNotice && (
@@ -481,7 +494,7 @@ export function FacultyCommunity({
           </p>
         )}
 
-        {formOpen && (
+        {formOpen && !readOnly && (
           <form
             onSubmit={handleSubmitReview}
             noValidate
@@ -684,6 +697,7 @@ export function FacultyCommunity({
           />
         </div>
 
+        {!readOnly && (
         <div className="mt-5 border-t border-line pt-4">
           <button
             type="button"
@@ -739,6 +753,7 @@ export function FacultyCommunity({
             </div>
           )}
         </div>
+        )}
       </section>
     </div>
   );

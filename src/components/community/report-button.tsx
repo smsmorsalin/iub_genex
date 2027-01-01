@@ -2,6 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { CheckCircle2, Flag } from "lucide-react";
+import { useAuth } from "@/components/auth/auth-provider";
+import { canSubmitCommunityContent } from "@/lib/auth/permissions";
 import { friendlyError } from "@/lib/supabase/errors";
 import { submitReport, type ReportTargetType } from "@/lib/services/reports";
 import { reportSchema, firstIssue } from "@/lib/validation/community";
@@ -16,6 +18,7 @@ export function ReportButton({
   targetId: string;
   label?: string;
 }) {
+  const { status, access } = useAuth();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -24,6 +27,10 @@ export function ReportButton({
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    if (status === "authenticated" && !canSubmitCommunityContent(access)) {
+      setError("Admins and moderators cannot submit community content");
+      return;
+    }
     const parsed = reportSchema.safeParse({
       targetType,
       targetId,
@@ -46,6 +53,10 @@ export function ReportButton({
     } finally {
       setBusy(false);
     }
+  }
+
+  if (status === "authenticated" && !canSubmitCommunityContent(access)) {
+    return null;
   }
 
   if (done) {

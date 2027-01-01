@@ -706,6 +706,69 @@ describe("selectCurrentRegisteredCourses", () => {
 });
 
 describe("buildIrasAttendanceCandidates", () => {
+  it("subtracts the extra IRAS held class while keeping attended counts", () => {
+    const bundle = validBundle();
+    bundle.registeredCourses = [
+      {
+        courseId: "CSE 210",
+        section: 1,
+        semester: "Autumn 2026",
+        grade: "A",
+        held: 35,
+        attended: 33,
+        classTime: "MW: 11:20-12:50",
+      },
+      {
+        courseId: "CSE 216",
+        section: 2,
+        semester: "Autumn 2026",
+        grade: "A",
+        held: 33,
+        attended: 32,
+        classTime: "MW: 09:40-11:10",
+      },
+      {
+        courseId: "CSE 317",
+        section: 5,
+        semester: "Autumn 2026",
+        grade: "A-",
+        held: 21,
+        attended: 17,
+        classTime: "ST: 09:40-11:10",
+      },
+      {
+        courseId: "CSE 316",
+        section: 3,
+        semester: "Autumn 2026",
+        grade: "B+",
+        held: 1,
+        attended: 1,
+        classTime: "MW: 16:20-17:50",
+      },
+    ];
+
+    const result = buildIrasAttendanceCandidates(bundle);
+    expect(result.semester).toBe("Autumn 2026");
+    expect(result.skipped).toBe(1);
+    expect(result.candidates).toEqual([
+      expect.objectContaining({
+        courseId: "CSE 210",
+        held: 34,
+        attended: 33,
+      }),
+      expect.objectContaining({
+        courseId: "CSE 216",
+        held: 32,
+        attended: 32,
+      }),
+      expect.objectContaining({
+        courseId: "CSE 317",
+        held: 20,
+        attended: 17,
+      }),
+    ]);
+  });
+
   it("maps usable rows, fills titles from offered sections and catalog, and reports gaps", () => {
     const { candidates, skipped, missingTitles, semester } =
       buildIrasAttendanceCandidates(currentBundle());
@@ -716,7 +779,7 @@ describe("buildIrasAttendanceCandidates", () => {
       {
         courseId: "CSE 201",
         title: "Data Structures",
-        held: 10,
+        held: 9,
         attended: 6,
         semester: "Spring 2027",
         section: 2,
@@ -727,8 +790,8 @@ describe("buildIrasAttendanceCandidates", () => {
       {
         courseId: "PHY 101",
         title: "Physics I",
-        held: 8,
-        attended: 8,
+        held: 7,
+        attended: 7,
         semester: "Spring 2027",
         section: 1,
         classTime: "MW: 08:00-09:30",
@@ -752,7 +815,7 @@ describe("buildIrasAttendanceCandidates", () => {
       {
         courseId: "CSE 210",
         title: "Electronics I",
-        held: 14,
+        held: 13,
         attended: 7,
         semester: "Autumn 2026",
         section: 1,
@@ -786,7 +849,7 @@ describe("mergeIrasAttendance", () => {
       id: "att-1",
       code: "CSE 201",
       title: "My own title",
-      held: 10,
+      held: 9,
       attended: 6,
       plannedTotal: 30,
       source: "iras",
@@ -795,9 +858,9 @@ describe("mergeIrasAttendance", () => {
       id: "iras-att-PHY-101",
       code: "PHY 101",
       title: "Physics I",
-      held: 8,
-      attended: 8,
-      plannedTotal: 8,
+      held: 7,
+      attended: 7,
+      plannedTotal: 7,
       source: "iras",
     });
   });

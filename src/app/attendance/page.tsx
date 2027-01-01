@@ -34,11 +34,7 @@ import {
   type IrasBridgeBundle,
 } from "@/lib/iras";
 import { STORAGE_KEYS, useStoredState } from "@/lib/storage";
-import {
-  GRADE_VALUES,
-  normalizeCourseCode,
-  type GradeValue,
-} from "@/lib/grades";
+import { GRADE_VALUES, type GradeValue } from "@/lib/grades";
 
 const GRADE_SET = new Set<string>(GRADE_VALUES);
 const SEASON_ORDER = ["Spring", "Summer", "Autumn", "Fall", "Winter"];
@@ -98,17 +94,6 @@ function renderGrade(grade: string | undefined) {
     return <GradeBadge grade={value as GradeValue} />;
   }
   return <span className="badge font-mono">{value}</span>;
-}
-
-function cse216SnapshotNote(
-  candidates: ReturnType<typeof buildIrasAttendanceCandidates>["candidates"],
-) {
-  const course = candidates.find(
-    (candidate) => normalizeCourseCode(candidate.courseId) === "CSE216",
-  );
-  if (!course) return "CSE216 was not found in this IRAS semester snapshot.";
-  const percent = (course.attended / course.held) * 100;
-  return `IRAS CSE216: ${course.attended}/${course.held} (${percent.toFixed(2)}%).`;
 }
 
 export default function AttendancePage() {
@@ -246,7 +231,7 @@ export default function AttendancePage() {
     setRecords(replaced);
     setSelectedSemester(label);
     setImportNotice(
-      `Loaded ${replaced.length} course${replaced.length === 1 ? "" : "s"} from ${label}. ${cse216SnapshotNote(built.candidates)}`,
+      `Loaded ${replaced.length} course${replaced.length === 1 ? "" : "s"} from ${label}.`,
     );
   }
 

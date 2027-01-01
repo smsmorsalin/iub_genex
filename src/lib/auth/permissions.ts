@@ -71,15 +71,45 @@ export function isOwner(access: AccessInfo | null | undefined): boolean {
 }
 
 /**
+ * Admin, moderator role, or any task-access permission. Staff accounts can
+ * read community modules but cannot submit community content.
+ */
+export function isStaffAccount(access: AccessInfo | null | undefined): boolean {
+  if (!access) return false;
+  return (
+    access.is_owner ||
+    access.is_moderator ||
+    access.permissions.length > 0
+  );
+}
+
+/**
+ * Ordinary community submissions (ideas, comments, votes, reviews, feedback,
+ * reports) are for verified IUB students only. Admin and moderator accounts
+ * are view-only on those pages.
+ */
+export function canSubmitCommunityContent(
+  access: AccessInfo | null | undefined,
+): boolean {
+  if (!access) return false;
+  return Boolean(access.is_iub_user) && !isStaffAccount(access);
+}
+
+/**
  * Verified IUB students/moderators get ordinary community access. An
- * allowlisted owner may sign in on a non-IUB Google account for admin access
- * without gaining student community permissions (database checks still require
- * is_iub_user() for community actions).
+ * allowlisted owner or an owner-invited non-IUB moderator may sign in for
+ * staff access, and staff can read community modules.
  */
 export function canUseAuthenticatedApp(
   access: AccessInfo | null | undefined,
 ): boolean {
-  return Boolean(access && (access.is_iub_user || access.is_owner));
+  if (!access) return false;
+  return Boolean(
+    access.is_iub_user ||
+      access.is_owner ||
+      access.is_moderator ||
+      access.permissions.length > 0,
+  );
 }
 
 export function canAccessModeratorPortal(
@@ -91,4 +121,15 @@ export function canAccessModeratorPortal(
     access.permissions.length > 0 ||
     access.is_moderator
   );
+}
+
+/**
+ * Broadcast sending matches the database RPC: platform owner or any account
+ * with at least one task-access permission.
+ */
+export function canSendBroadcasts(
+  access: AccessInfo | null | undefined,
+): boolean {
+  if (!access) return false;
+  return access.is_owner || access.permissions.length > 0;
 }

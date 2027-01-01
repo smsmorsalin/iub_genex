@@ -27,6 +27,10 @@ import {
 import { cn } from "@/lib/cn";
 import { OWNER_PORTFOLIO_URL } from "@/lib/site";
 import { IrasOnboarding } from "@/components/iras-onboarding";
+import {
+  BroadcastBell,
+  BroadcastFeedProvider,
+} from "@/components/broadcast/broadcast-center";
 import { ThemeCycleButton, ThemeProvider } from "@/components/theme";
 import { useAuth } from "@/components/auth/auth-provider";
 import {
@@ -51,6 +55,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/cgpa", label: "CGPA calculator", icon: Calculator },
   { href: "/attendance", label: "Attendance", icon: ClipboardCheck },
   { href: "/faculty", label: "Faculty Review", icon: Users },
+  { href: "/faculty-posts", label: "Temporary Posts", icon: Users },
   { href: "/advisor", label: "Advisor", icon: UserRound },
   { href: "/ideas", label: "Ideas", icon: Lightbulb },
   { href: "/feedback", label: "Feedback", icon: MessageSquarePlus },
@@ -126,7 +131,7 @@ function SidebarFooter() {
           </p>
           <p className="mt-0.5 text-[11px] leading-4 text-muted">
             Grades and snapshots stay in this browser. Community features use an
-            optional verified IUB account.
+            optional verified IUB account; staff accounts are read-only there.
           </p>
         </div>
       </div>
@@ -267,6 +272,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <ThemeProvider>
+      <BroadcastFeedProvider>
       <div className="min-h-screen">
         {/* Desktop sidebar */}
         <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-[272px] border-r border-line bg-[var(--sidebar)] p-5 backdrop-blur-2xl lg:block">
@@ -341,6 +347,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   )}
                   {status === "authenticated" && (
                     <>
+                      <BroadcastBell />
                       <span className="inline-flex max-w-[240px] items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 py-2">
                         <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-success" />
                         <span className="truncate font-medium text-ink">
@@ -349,6 +356,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                         {isOwner(access) && (
                           <span className="badge badge-brand px-1.5 py-0 text-[9px]">
                             Owner
+                          </span>
+                        )}
+                        {!isOwner(access) && canAccessModeratorPortal(access) && (
+                          <span className="badge px-1.5 py-0 text-[9px]">
+                            Moderator
                           </span>
                         )}
                       </span>
@@ -429,6 +441,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         <IrasOnboarding />
       </div>
+      </BroadcastFeedProvider>
     </ThemeProvider>
   );
 }

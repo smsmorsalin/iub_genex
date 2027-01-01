@@ -12,7 +12,7 @@ export default function FacultyPage() {
       <PageHeader
         eyebrow="Community"
         title="Faculty Review"
-        description="Public student star-vote ranking of faculty by course. Viewing the ranking needs no login or IRAS sync; star-voting requires a verified @iub.edu.bd Google account."
+        description="Public student star-vote ranking of faculty by course. Viewing the ranking needs no login or IRAS sync; star-voting and reviews require a verified @iub.edu.bd student account (staff accounts are read-only)."
       />
       <div className="space-y-5">
         <FacultyReviewBoard />

@@ -21,7 +21,7 @@ The app needs live, own-account IRAS data for planning features:
 |---|---|---|
 | Offered courses | `/api/v1/registration/{id}/all-offer-courses` | In extension scope; feeds `/import` → Routine |
 | Enrolled + past courses | `/api/v1/registration/student-registered-courses/{id}/all` | Captured by extension; previewed on `/import`; graded rows merge deterministically into `/grades` (missing title/credits/group stay flagged for editing) |
-| Attendance counts | `classCount` / `attend` in registered courses | Captured by extension; the latest registered semester with class counts (including graded rows) can be imported on `/attendance`; planned total remains user-edited |
+| Attendance counts | `classCount` / `attend` in registered courses | Captured by extension; one extra IRAS held class count is subtracted from the total while `attend` stays as-is, and the latest registered semester with class counts (including graded rows) can be imported on `/attendance`; planned total remains user-edited |
 | IRAS profile | `/v2/persons/userprofile` | Captured by extension during direct sync; only display name and student ID are kept so Home and `/import` show whose data was fetched |
 | Major / minor / degree groups / advisor | `/api/v1/registration/student-catelogue-requirment/{id}` | Captured by extension; previewed on `/import` and shown on `/advisor` (with `creditsAttempted`) |
 | Earned credits by course group | `/api/v1/administration/student-course-group-credit/{id}` | Captured by extension; shown on `/advisor` and `/`; row-level `studentId` and official `cgpa` are dropped |

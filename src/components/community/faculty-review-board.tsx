@@ -10,6 +10,7 @@ import {
 import { usePathname } from "next/navigation";
 import { Filter, RotateCcw, Search, Star, Users, X } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
+import { canSubmitCommunityContent } from "@/lib/auth/permissions";
 import {
   groupFacultyRankings,
   type FacultyRankingGroup,
@@ -198,8 +199,9 @@ function RankingGroupCard({
 export function FacultyReviewBoard() {
   const { configured, status, access, signIn, busy } = useAuth();
   const pathname = usePathname();
-  const isCommunityMember =
-    status === "authenticated" && Boolean(access?.is_iub_user);
+  const canVote =
+    status === "authenticated" && canSubmitCommunityContent(access);
+  const staffReadOnly = status === "authenticated" && !canVote;
   const [showLocalDemo, setShowLocalDemo] = useState(
     CAN_SHOW_LOCAL_DEMO && !configured,
   );
@@ -291,7 +293,7 @@ export function FacultyReviewBoard() {
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
-      if (!isCommunityMember) {
+      if (!canVote) {
         setMyVotes(new Set());
         return;
       }
@@ -306,7 +308,7 @@ export function FacultyReviewBoard() {
     return () => {
       active = false;
     };
-  }, [configured, isCommunityMember]);
+  }, [configured, canVote]);
 
   const groups = useMemo(() => groupFacultyRankings(rows), [rows]);
   const myGroups = useMemo(
@@ -389,9 +391,11 @@ export function FacultyReviewBoard() {
       return;
     }
     if (status !== "authenticated" || votingId) return;
-    if (!isCommunityMember) {
+    if (!canVote) {
       setActionError(
-        "Only verified @iub.edu.bd Google accounts can star-vote for faculty.",
+        staffReadOnly
+          ? "Admins and moderators can view faculty rankings but cannot vote."
+          : "Only verified @iub.edu.bd Google accounts can star-vote for faculty.",
       );
       return;
     }
@@ -425,9 +429,10 @@ export function FacultyReviewBoard() {
     }
   }
 
-  const signInHint =
-    isCommunityMember
-      ? "Tap a star to add or remove your vote. Rankings update instantly."
+  const signInHint = canVote
+    ? "Tap a star to add or remove your vote. Rankings update instantly."
+    : staffReadOnly
+      ? "Read-only staff view: admins and moderators can view faculty rankings but cannot vote."
       : status === "authenticated"
         ? "Only verified @iub.edu.bd Google accounts can star-vote."
         : status === "signed_out"
@@ -439,11 +444,15 @@ export function FacultyReviewBoard() {
               : "Sign-in is temporarily unavailable.";
 
   const voteDisabledBase =
-    !configured || showLocalDemo || status === "loading" || busy;
+    !configured ||
+    showLocalDemo ||
+    status === "loading" ||
+    busy ||
+    staffReadOnly;
 
   const filterLabel = FILTER_LABELS[filterMode];
   const myFilterDisabled = !studentContext.hasSnapshotCourses;
-  const votedFilterDisabled = !isCommunityMember;
+  const votedFilterDisabled = !canVote;
 
   return (
     <section className="card p-5 sm:p-6">
@@ -549,7 +558,9 @@ export function FacultyReviewBoard() {
           )}
           {votedFilterDisabled && (
             <span className="text-[10px] text-muted">
-              Sign in to filter courses you voted in.
+              {staffReadOnly
+                ? "Staff accounts cannot filter courses by votes."
+                : "Sign in to filter courses you voted in."}
             </span>
           )}
         </div>

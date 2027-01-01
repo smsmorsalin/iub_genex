@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   MODERATOR_PERMISSIONS,
   canAccessModeratorPortal,
+  canSendBroadcasts,
+  canSubmitCommunityContent,
   canUseAuthenticatedApp,
   hasPermission,
   isOwner,
+  isStaffAccount,
   type AccessInfo,
 } from "./permissions";
 
@@ -79,7 +82,7 @@ describe("permission helpers", () => {
     expect(canAccessModeratorPortal(access())).toBe(false);
   });
 
-  it("allows a verified non-IUB account only when it is an allowlisted owner", () => {
+  it("allows non-IUB accounts only when they are allowlisted owners or invited moderators", () => {
     const nonIubOwner = access({
       is_iub_user: false,
       is_owner: true,
@@ -92,6 +95,26 @@ describe("permission helpers", () => {
       expect(hasPermission(nonIubOwner, permission.key)).toBe(true);
     }
 
+    const nonIubModerator = access({
+      is_iub_user: false,
+      is_moderator: true,
+      roles: ["moderator"],
+      permissions: ["ideas.moderate", "reports.resolve"],
+    });
+    expect(canUseAuthenticatedApp(nonIubModerator)).toBe(true);
+    expect(canAccessModeratorPortal(nonIubModerator)).toBe(true);
+    expect(hasPermission(nonIubModerator, "ideas.moderate")).toBe(true);
+    expect(hasPermission(nonIubModerator, "feedback.review")).toBe(false);
+
+    const nonIubWithPermissionOnly = access({
+      is_iub_user: false,
+      is_moderator: false,
+      roles: [],
+      permissions: ["feedback.review"],
+    });
+    expect(canUseAuthenticatedApp(nonIubWithPermissionOnly)).toBe(true);
+    expect(isStaffAccount(nonIubWithPermissionOnly)).toBe(true);
+
     const nonIubRegular = access({
       is_iub_user: false,
       is_owner: false,
@@ -101,5 +124,38 @@ describe("permission helpers", () => {
     expect(isOwner(nonIubRegular)).toBe(false);
     expect(canUseAuthenticatedApp(access())).toBe(true);
     expect(canUseAuthenticatedApp(null)).toBe(false);
+  });
+
+  it("treats owners, moderator roles, and task permissions as staff", () => {
+    expect(isStaffAccount(access())).toBe(false);
+    expect(isStaffAccount(null)).toBe(false);
+    expect(isStaffAccount(access({ is_owner: true }))).toBe(true);
+    expect(isStaffAccount(access({ is_moderator: true }))).toBe(true);
+    expect(
+      isStaffAccount(access({ permissions: ["ideas.review"] })),
+    ).toBe(true);
+  });
+
+  it("blocks staff accounts from ordinary community submissions", () => {
+    expect(canSubmitCommunityContent(access())).toBe(true);
+    expect(canSubmitCommunityContent(access({ is_owner: true }))).toBe(false);
+    expect(canSubmitCommunityContent(access({ is_moderator: true }))).toBe(false);
+    expect(
+      canSubmitCommunityContent(access({ permissions: ["ideas.moderate"] })),
+    ).toBe(false);
+    expect(canSubmitCommunityContent(access({ is_iub_user: false }))).toBe(false);
+    expect(canSubmitCommunityContent(null)).toBe(false);
+  });
+
+  it("allows broadcasts only for the owner or permissions holders", () => {
+    expect(canSendBroadcasts(access())).toBe(false);
+    expect(canSendBroadcasts(null)).toBe(false);
+    expect(
+      canSendBroadcasts(access({ is_moderator: true, roles: ["moderator"] })),
+    ).toBe(false);
+    expect(
+      canSendBroadcasts(access({ permissions: ["feedback.review"] })),
+    ).toBe(true);
+    expect(canSendBroadcasts(access({ is_owner: true }))).toBe(true);
   });
 });

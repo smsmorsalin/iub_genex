@@ -9,6 +9,8 @@
   --surface-3: #eef0f8;
   --border: rgba(15, 23, 42, 0.08);
   --border-strong: rgba(15, 23, 42, 0.14);
+  --field-bg: #ffffff;
+  --field-border: rgba(15, 23, 42, 0.24);
   --text: #101326;
   --text-2: #3d4360;
   --muted: #707792;
@@ -33,6 +35,8 @@
   --surface-3: rgba(38, 42, 70, 0.6);
   --border: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.14);
+  --field-bg: rgba(7, 9, 21, 0.82);
+  --field-border: rgba(255, 255, 255, 0.28);
   --text: #f5f6ff;
   --text-2: #c3c7dd;
   --muted: #8d94b0;
@@ -193,16 +197,21 @@ body {
   .input {
     width: 100%;
     border-radius: 0.85rem;
-    border: 1px solid var(--border-strong);
-    background: var(--surface-2);
+    border: 1px solid var(--field-border);
+    background: var(--field-bg);
     color: var(--text);
     padding: 0.65rem 0.85rem;
     font-size: 0.875rem;
     outline: none;
-    transition: border-color 150ms ease, box-shadow 150ms ease;
+    transition: border-color 150ms ease, box-shadow 150ms ease,
+      background 150ms ease;
   }
   .input::placeholder {
     color: var(--muted);
+    opacity: 0.9;
+  }
+  .input:hover:not(:focus) {
+    border-color: color-mix(in srgb, var(--brand) 42%, var(--field-border));
   }
   .input:focus {
     border-color: var(--brand);
@@ -210,6 +219,13 @@ body {
   }
   select.input {
     cursor: pointer;
+    appearance: auto;
+    background-color: var(--field-bg);
+    color: var(--text);
+  }
+  select.input option {
+    background-color: var(--bg);
+    color: var(--text);
   }
 
   .badge {

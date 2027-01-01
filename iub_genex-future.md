@@ -10,12 +10,12 @@ By S. M. S. Morsalin. Build these only after the core works and students use it.
 - Deadline reminders by push notification
 - Bangla and English switch
 
-## Feedback backend and system hardening (not built yet)
-The local prototype has a feedback form and local feedback list. Before real users submit feedback on a deployed site, add the backend and operational safeguards below. Do not build these now — record them so they are not forgotten.
+## Feedback backend and system hardening (partly implemented)
+Feedback and community submissions now use Supabase, with database validation, deterministic screening, and human moderation workflows. The following operational safeguards are still needed before broad production use.
 
 ### Feedback backend
-- Store feedback in Supabase (PostgreSQL) instead of `localStorage`, with schema validation (Zod) at every server boundary and a migration path for locally saved feedback.
-- Spam and abuse controls on the feedback form: honeypot/turnstile, minimum submit time, server-side validation, duplicate detection, and automatic bad-word cleanup via the moderation bot before saving or showing content.
+- Verify remote Supabase migrations, RLS policies, and two-account isolation before production; retain schema validation (Zod) at every server boundary.
+- Spam and abuse controls on feedback: honeypot/Turnstile, minimum submit time, server-side rate limiting, and duplicate detection. Existing deterministic screening flags suspicious submissions; it does not clean or rewrite content.
 - Privacy: feedback must be deletable by request; never ask for IRAS credentials, NID, tokens, or private student data in feedback. Publish a clear retention policy.
 
 ### Rate limiting and abuse prevention
@@ -40,9 +40,9 @@ The local prototype has a feedback form and local feedback list. Before real use
 - Keep an eye on hosting terms: Vercel Hobby is non-commercial; revisit if the project adds ads, donations, or a company entity.
 
 ## Community
-- Bad words are forbidden in all community text (ideas, comments, notes, posts). A moderation bot automatically cleans them up before publishing, with repeated abuse sent to a moderator.
+- Idea posts and comments that pass deterministic screening publish automatically; flagged submissions wait for human moderation. This is not AI/ML and does not rewrite content.
 - Faculty reviews: one review per student/course/faculty, anonymous in public but account-linked for moderation; include reporting, correction/reply, and a moderator queue before publication.
-- Ideas board: authenticated posts, one vote per student, comments, status tracking, reports, and moderation before anything is public.
+- Ideas board: authenticated posts, one vote per student, comments, status tracking, reports, deterministic screening, and human moderation for flagged submissions.
 - Verified advisor directory: publish designation, department, email, and office only from official IUB sources with source links and last-checked dates; never infer missing details.
 - Study group and project partner finder (opt-in)
 - Course resource shelf: own notes and links, no copyrighted books or leaked questions

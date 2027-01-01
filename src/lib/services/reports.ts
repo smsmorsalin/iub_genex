@@ -47,6 +47,15 @@ export async function listReportsQueue(offset = 0, limit = 25) {
   return { items: (data ?? []) as CommunityReport[], total: count ?? 0 };
 }
 
+export async function countOpenReports(): Promise<number> {
+  const { count, error } = await requireSupabase()
+    .from("moderator_reports_queue")
+    .select("id", { count: "exact", head: true })
+    .in("status", ["open", "assigned"]);
+  if (error) throw error;
+  return count ?? 0;
+}
+
 export async function resolveReport(input: {
   reportId: string;
   status: "assigned" | "resolved" | "dismissed";

@@ -39,6 +39,19 @@ describe("friendlyError", () => {
         message: "You have submitted too much feedback today. Please try again later.",
       }),
     ).toBe("You have submitted too much feedback today. Please try again later.");
+    for (const message of [
+      "Moderators must use a non-IUB email address.",
+      "Target user is not a pending moderator invite",
+      "Moderator invite not found",
+      "Admins and moderators cannot submit community content",
+      "Admins and moderators cannot delete community content",
+      "Invalid audience",
+      "Invalid broadcast title",
+      "Invalid broadcast message",
+      "Broadcast not found",
+    ]) {
+      expect(friendlyError({ message })).toBe(message);
+    }
   });
 
   it("maps auth, permission, duplicate, and network errors", () => {

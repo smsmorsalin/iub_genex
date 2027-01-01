@@ -44,7 +44,7 @@ Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT
 | `/settings` | Light/dark/system theme, JSON export, clear local data, privacy rules |
 | `/advisor` | Protected community advisor directory (from official-source entries) plus local IRAS advisor/credit/prerequisite/catalog snapshot; local snapshot still shows when backend is unconfigured |
 | `/faculty` | Public searchable student star-vote faculty ranking by course (no login/IRAS needed to view); saved IRAS courses from all groups (foundation, core, major, minor, etc.) appear first with Filter/Reset controls and a “My departmental courses only” filter; star-voting and anonymous moderated reviews require verified IUB sign-in; also local IRAS offered-section faculty snapshot |
-| `/ideas` | Protected ideas board: submit for moderation, vote, comment, report; authors display as `profiles.display_name` |
+| `/ideas` | Protected ideas board: clear posts/comments publish after deterministic screening; flagged content goes to moderators; vote, comment, report; authors display as `profiles.display_name` |
 | `/auth/callback` | Google OAuth PKCE callback for the optional community backend |
 | private operations areas | Moderator queues and owner console are hidden/noindex and reachable only by authorized signed-in accounts; links never render for public visitors |
 | any unknown path | Custom 404 |
@@ -59,7 +59,7 @@ Shared UI and behaviour:
 
 Feedback is stored locally in the current browser when the community backend is not configured; when configured, signed-in users can submit feedback to the backend while legacy local entries remain in the browser.
 
-Still not built: live testing of the IRAS Bridge direct sync on a real account, official IUB approval or official IUB seed data, the automated bad-word cleanup moderation bot, Turnstile/server-side rate limiting or Edge Function system-event ingestion, and AI. Community moderation currently holds submissions as pending until a human moderator reviews them. These items are intentionally deferred (see [Product direction](#product-direction) and [Suggested delivery phases](#suggested-delivery-phases)).
+Still not built: live testing of the IRAS Bridge direct sync on a real account, official IUB approval or official IUB seed data, Turnstile/server-side rate limiting or Edge Function system-event ingestion, and AI. Idea posts/comments that pass deterministic screening publish automatically; flagged items go to human moderation. This is a basic filter, not an AI/ML safety system.
 
 ## IRAS Bridge (extension approach)
 
@@ -107,7 +107,7 @@ Grade points: `A 4.0`, `A- 3.7`, `B+ 3.3`, `B 3.0`, `B- 2.7`, `C+ 2.3`, `C 2.0`,
 - **Improvement retake:** latest graded attempt below `A-`; ranked by the maximum possible gain formula `(4.00 − old grade point) × credits ÷ CGPA credits`, assuming an `A`.
 - **Attendance alert:** self-recorded attendance below 60%.
 - Every suggestion states its reason and reminds the student to confirm with an advisor. Policy notes are planning notes from `iub_genex-guide.md`, not official IUB rules.
-- Bad words are forbidden in any student-written Advice text (notes, questions, or other free text). A moderation bot automatically cleans them up before saving or showing them.
+- Advice text (notes, questions, or other free text) is local to the student's browser; it is not processed by the community moderation screen.
 
 ## Data and privacy in this prototype
 
@@ -137,7 +137,7 @@ What the current prototype actually uses:
 | Monitoring (optional) | `@sentry/browser` | Enabled only with `NEXT_PUBLIC_SENTRY_DSN`; scrubs tokens, emails, and content |
 | Fonts | `next/font` Geist Sans / Geist Mono | Self-hosted via Next.js |
 
-Planned for later phases: Supabase Edge Functions for server-side event ingestion/turnstile validation, automated bad-word cleanup bot, and GitHub Actions CI.
+Planned for later phases: AI-based content review, Supabase Edge Functions for server-side event ingestion/turnstile validation, and GitHub Actions CI. Current idea/comment screening is deterministic and flags content for review; it does not rewrite or clean up submissions.
 
 ### Project structure
 
@@ -187,8 +187,8 @@ extension/                MV3 IRAS Bridge v0.4.5 (see IRAS_BRIDGE.md)
   src/                    app bridge, background sync, sync helpers, sanitizer, popup, tests
 supabase/
   config.toml             local Supabase CLI config
-  migrations/             schema, RLS, RPCs, safe views, faculty votes, admin allowlist, portal posts (0001–0007)
-  seed.sql                fictional demo reference data only
+  migrations/             schema, RLS, RPCs, safe views, moderation, broadcasts and project-mate rules (0001–0010)
+  seed.sql                fictional demo reference data and local-only test accounts
 docs/SUPABASE_SETUP.md    deployment setup, migrations, OAuth, owner provisioning, Cloudflare Access
 ```
 
@@ -217,7 +217,7 @@ docs/SUPABASE_SETUP.md    deployment setup, migrations, OAuth, owner provisionin
 
 ## Planned system design and hardening
 
-Supabase community auth, RLS, safe views, audit logs, quotas, and scrubbed error monitoring are implemented in code; applying migrations and testing against a live Supabase project still requires deployment credentials. Remaining operational work includes the automated bad-word cleanup moderation bot, server-side Turnstile validation via Edge Functions, trusted server-side `system_events` ingestion, alerts/dashboards, backup-restore drills, and a small moderated pilot. See [docs/SUPABASE_SETUP.md](./docs/SUPABASE_SETUP.md), [iub_genex-future.md](./iub_genex-future.md#feedback-backend-and-system-hardening-not-built-yet), and [IRAS_BRIDGE.md](./IRAS_BRIDGE.md).
+Supabase community auth, RLS, safe views, audit logs, quotas, and scrubbed error monitoring are implemented in code; applying migrations and testing against a live Supabase project still requires deployment access. Remaining operational work includes AI-based review, server-side Turnstile validation via Edge Functions, trusted server-side `system_events` ingestion, alerts/dashboards, backup-restore drills, and a small moderated pilot. Idea/comment submissions already use deterministic screening: clean content is published and flagged content is queued for human review; this is not an AI/ML safety system. See [docs/SUPABASE_SETUP.md](./docs/SUPABASE_SETUP.md), [iub_genex-future.md](./iub_genex-future.md#feedback-backend-and-system-hardening-not-built-yet), and [IRAS_BRIDGE.md](./IRAS_BRIDGE.md).
 
 ## Product direction
 
@@ -300,7 +300,7 @@ Use one **Next.js + TypeScript** application (App Router) with **Tailwind CSS**,
 - Make AI optional. Validate its output, send only the minimum non-sensitive context, apply timeouts and rate limits, and provide a useful non-AI fallback.
 - Label self-reported attendance and other unverified information clearly. Explain assumptions and show the reason behind recommendations; direct students to confirm academic decisions with an advisor.
 - Moderate community content with reporting, review queues, transparent rules, and a process for corrections or appeals.
-- **Bad words are forbidden** in all user-written content (Ideas posts, comments, advice notes, and faculty reviews). The automated bad-word cleanup moderation bot is still planned; until it is built, community submissions are held as pending for human moderation review rather than published as-is, and reports feed the moderator queue. Repeated abuse is handled through moderation and audit logs.
+- **Community content is screened** for profanity, links/contact details, obvious spam, repeated characters, and shouting. Unflagged ideas/comments publish automatically; flagged content stays pending for the human moderation queue. Faculty reviews and feedback continue through their existing human review flows. This deterministic screen is only a first pass and can miss or incorrectly flag content; reports and moderator controls remain available.
 
 ## Suggested delivery phases
 
@@ -308,7 +308,7 @@ Use one **Next.js + TypeScript** application (App Router) with **Tailwind CSS**,
 2. **Build a local-first prototype:** use fictional or user-entered data for the CGPA calculator, course list, and routine builder. No account or university integration is needed for this phase. — **done** (dashboard, CGPA, grades, routine builder, attendance, advice, settings, feedback, IRAS sync page, extension scaffold).
 3. **Test core correctness and usability:** add focused tests, accessibility checks, mobile testing, and clear handling of incomplete data. — **in progress** (145 tests across 20 files plus 26 extension tests, lint/build clean, manual browser checks on core routes; deeper accessibility/device testing and live extension testing still to do).
 4. **Add accounts and persistence only when needed:** define data ownership, authorization policies, deletion/export, backups, and two-account isolation tests before storing real student data. — community auth/RLS migrations implemented; applying to a live Supabase project and two-account isolation verification remain deployment tasks.
-5. **Add verified information and community tools:** use sourced content, moderation operations, reporting, and abuse controls. — ideas/faculty/advisor/feedback/reporting and private moderation/owner tools implemented; official-source seed data, live moderation staffing, and the automated bad-word bot remain before launch.
+5. **Add verified information and community tools:** use sourced content, moderation operations, reporting, and abuse controls. — ideas/faculty/advisor/feedback/reporting and private moderation/owner tools implemented; official-source seed data, live moderation staffing, and production verification remain before launch.
 6. **Consider integrations and AI last:** require explicit permission for university integrations, and prove that deterministic fallbacks work before enabling AI.
 7. **Prepare for launch:** run security and privacy review, load tests, backup-restore drills, incident procedures, and a small opt-in pilot.
 
