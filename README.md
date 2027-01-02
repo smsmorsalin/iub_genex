@@ -4,7 +4,7 @@
 
 IUB Genex is an unofficial, local-first student-support app for IUB. It helps students plan routines, understand their academic progress, track self-recorded attendance, and make sense of retakes and CGPA what-ifs. It is an independent student project and is not affiliated with or endorsed by Independent University, Bangladesh (IUB).
 
-> **Prototype status:** this repository contains a working local-first Next.js app alongside product and technical notes. Development and tests use fictional demo data; production starts with empty academic records. User-entered and synced academic records stay in local browser storage. Optional community modules use a Supabase Auth + PostgreSQL backend with row-level security, limited to verified `@iub.edu.bd` Google accounts, except explicitly allowlisted admin emails for the owner console; when the public Supabase environment variables are unset, those modules show a setup notice while the academic tools and saved IRAS snapshot views keep working. The optional IRAS Bridge extension (v0.4.5) is unofficial and supports local direct sync; credentials and tokens stay in extension memory and go only to IRAS, never to an IUB Genex server. Written IUB IT permission was requested but not received. The owner has accepted the risk of local use; users remain responsible for following IUB IT rules. Nothing here implies IUB approval, official data access, or verified current academic policy. Confirm policies with current official IUB sources before relying on it.
+> **Prototype status:** this repository contains a working local-first Next.js app alongside product and technical notes. Development and tests use fictional demo data; production starts with empty academic records. User-entered and synced academic records stay in local browser storage. Optional community modules use a Supabase Auth + PostgreSQL backend with row-level security, limited to verified `@iub.edu.bd` Google accounts, except explicitly allowlisted admin emails for the owner console and owner-invited non-IUB moderator accounts with task access; when the public Supabase environment variables are unset, those modules show a setup notice while the academic tools and saved IRAS snapshot views keep working. The optional IRAS Bridge extension (v0.4.5) is unofficial and supports local direct sync; credentials and tokens stay in extension memory and go only to IRAS, never to an IUB Genex server. Written IUB IT permission was requested but not received. The owner has accepted the risk of local use; users remain responsible for following IUB IT rules. Nothing here implies IUB approval, official data access, or verified current academic policy. Confirm policies with current official IUB sources before relying on it.
 
 ## Quick start
 
@@ -23,7 +23,7 @@ npm run start    # serve the production build
 
 ### Cloudflare Workers
 
-The app uses the OpenNext Cloudflare adapter. In the Worker's **Settings → Builds**, use `npm run cf:build` as the build command and `npx wrangler deploy` as the deploy command. Run `npx wrangler login` once before deploying from the CLI, or use `npm run cf:deploy` to build and deploy directly.
+The app uses the OpenNext Cloudflare adapter. In the Worker's **Settings → Builds**, use `npm run cf:build` as the build command and `npx wrangler deploy` as the deploy command. Set the browser-safe `NEXT_PUBLIC_*` build variables described below. Run `npx wrangler login` once before deploying from the CLI, or use `npm run cf:deploy` to build and deploy directly. See the [production publish guide](./docs/SUPABASE_SETUP.md#9-step-by-step-production-publish-guide) for the full migration, deploy, and smoke-test sequence.
 
 ### Optional community backend
 
@@ -44,7 +44,8 @@ Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT
 | `/settings` | Light/dark/system theme, JSON export, clear local data, privacy rules |
 | `/advisor` | Protected community advisor directory (from official-source entries) plus local IRAS advisor/credit/prerequisite/catalog snapshot; local snapshot still shows when backend is unconfigured |
 | `/faculty` | Public searchable student star-vote faculty ranking by course (no login/IRAS needed to view); saved IRAS courses from all groups (foundation, core, major, minor, etc.) appear first with Filter/Reset controls and a “My departmental courses only” filter; star-voting and anonymous moderated reviews require verified IUB sign-in; also local IRAS offered-section faculty snapshot |
-| `/ideas` | Protected ideas board: clear posts/comments publish after deterministic screening; flagged content goes to moderators; vote, comment, report; authors display as `profiles.display_name` |
+| `/faculty-posts` | Protected Temporary Posts: project-mate requests, faculty review discussion, and course suggestions; anonymous, expire after 7 days, allow only `@iub.edu.bd` contact emails, and support author edit/delete of own posts and comments |
+| `/ideas` | Protected permanent Ideas board: clear posts/comments publish after automated IUB-Genex AI screening; flagged content goes to moderators; vote, comment, report, edit/delete own content; public authors display as `Anonymous` |
 | `/auth/callback` | Google OAuth PKCE callback for the optional community backend |
 | private operations areas | Moderator queues and owner console are hidden/noindex and reachable only by authorized signed-in accounts; links never render for public visitors |
 | any unknown path | Custom 404 |
@@ -59,7 +60,7 @@ Shared UI and behaviour:
 
 Feedback is stored locally in the current browser when the community backend is not configured; when configured, signed-in users can submit feedback to the backend while legacy local entries remain in the browser.
 
-Still not built: live testing of the IRAS Bridge direct sync on a real account, official IUB approval or official IUB seed data, Turnstile/server-side rate limiting or Edge Function system-event ingestion, and AI. Idea posts/comments that pass deterministic screening publish automatically; flagged items go to human moderation. This is a basic filter, not an AI/ML safety system.
+Still not built: live testing of the IRAS Bridge direct sync on a real account, official IUB approval or official IUB seed data, Turnstile/server-side rate limiting, Edge Function system-event ingestion, and a machine-learning moderation model. Temporary Posts are separate from Ideas and expire after 7 days. IUB-Genex AI screening uses deterministic keyword/pattern checks: clear content publishes automatically and flagged content goes to human moderation. This is a basic filter, not an ML safety system.
 
 ## IRAS Bridge (extension approach)
 
@@ -187,14 +188,14 @@ extension/                MV3 IRAS Bridge v0.4.5 (see IRAS_BRIDGE.md)
   src/                    app bridge, background sync, sync helpers, sanitizer, popup, tests
 supabase/
   config.toml             local Supabase CLI config
-  migrations/             schema, RLS, RPCs, safe views, moderation, broadcasts and project-mate rules (0001–0010)
+  migrations/             schema, RLS, RPCs, safe views, moderation, broadcasts, temporary posts and notifications (0001–0011)
   seed.sql                fictional demo reference data and local-only test accounts
 docs/SUPABASE_SETUP.md    deployment setup, migrations, OAuth, owner provisioning, Cloudflare Access
 ```
 
 ## Testing and verification
 
-- `npm test` runs **145 Vitest tests** across 20 files (plus 26 extension tests across 3 files via `npx vitest run extension/src`):
+- `npm test` runs **153 Vitest tests** across 21 files (18 app test files and 3 extension test files; run extension tests alone with `npx vitest run extension/src`):
   - CGPA: the guide's three worked examples (`A+B = 3.50`; retake `C→A` with 3.00/30 cr = 3.20; new `A` = 3.09), W/I ignoring, empty input, demo transcript totals, latest-attempt selection, advice.
   - Attendance: 40% absence allowance, percentages, can-still-miss, recovery count, status thresholds.
   - Routine: time parsing, overlap/back-to-back/different-day clashes, unknown-time handling, sold-out sections, earliest-start and days-off filters, backup alternatives.
@@ -217,7 +218,7 @@ docs/SUPABASE_SETUP.md    deployment setup, migrations, OAuth, owner provisionin
 
 ## Planned system design and hardening
 
-Supabase community auth, RLS, safe views, audit logs, quotas, and scrubbed error monitoring are implemented in code; applying migrations and testing against a live Supabase project still requires deployment access. Remaining operational work includes AI-based review, server-side Turnstile validation via Edge Functions, trusted server-side `system_events` ingestion, alerts/dashboards, backup-restore drills, and a small moderated pilot. Idea/comment submissions already use deterministic screening: clean content is published and flagged content is queued for human review; this is not an AI/ML safety system. See [docs/SUPABASE_SETUP.md](./docs/SUPABASE_SETUP.md), [iub_genex-future.md](./iub_genex-future.md#feedback-backend-and-system-hardening-not-built-yet), and [IRAS_BRIDGE.md](./IRAS_BRIDGE.md).
+Supabase community auth, RLS, safe views, audit logs, quotas, and scrubbed error monitoring are implemented in code; migrations `0001`–`0011` are defined in `supabase/migrations/`, while verification against a live project with real accounts remains a deployment task. Remaining operational work includes a machine-learning moderation model, server-side Turnstile validation via Edge Functions, trusted server-side `system_events` ingestion, alerts/dashboards, backup-restore drills, and a small moderated pilot. IUB-Genex AI screening is deterministic: clean content is published and flagged content is queued for human review; this is not an ML safety system. See [docs/SUPABASE_SETUP.md](./docs/SUPABASE_SETUP.md), [iub_genex-future.md](./iub_genex-future.md#feedback-backend-and-system-hardening-not-built-yet), and [IRAS_BRIDGE.md](./IRAS_BRIDGE.md).
 
 ## Product direction
 
@@ -306,7 +307,7 @@ Use one **Next.js + TypeScript** application (App Router) with **Tailwind CSS**,
 
 1. **Validate the problem:** talk with students, verify policies from official sources, identify data that can be used lawfully, and document privacy and moderation requirements.
 2. **Build a local-first prototype:** use fictional or user-entered data for the CGPA calculator, course list, and routine builder. No account or university integration is needed for this phase. — **done** (dashboard, CGPA, grades, routine builder, attendance, advice, settings, feedback, IRAS sync page, extension scaffold).
-3. **Test core correctness and usability:** add focused tests, accessibility checks, mobile testing, and clear handling of incomplete data. — **in progress** (145 tests across 20 files plus 26 extension tests, lint/build clean, manual browser checks on core routes; deeper accessibility/device testing and live extension testing still to do).
+3. **Test core correctness and usability:** add focused tests, accessibility checks, mobile testing, and clear handling of incomplete data. – **in progress** (153 tests across 21 files, lint/build clean, manual browser checks on core routes; deeper accessibility/device testing and live extension testing still to do).
 4. **Add accounts and persistence only when needed:** define data ownership, authorization policies, deletion/export, backups, and two-account isolation tests before storing real student data. — community auth/RLS migrations implemented; applying to a live Supabase project and two-account isolation verification remain deployment tasks.
 5. **Add verified information and community tools:** use sourced content, moderation operations, reporting, and abuse controls. — ideas/faculty/advisor/feedback/reporting and private moderation/owner tools implemented; official-source seed data, live moderation staffing, and production verification remain before launch.
 6. **Consider integrations and AI last:** require explicit permission for university integrations, and prove that deterministic fallbacks work before enabling AI.

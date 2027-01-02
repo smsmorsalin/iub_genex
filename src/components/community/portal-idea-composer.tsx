@@ -180,8 +180,8 @@ export function PortalIdeaComposer({
       setIdeaBody("");
       setNotice(
         role === "admin"
-          ? `Idea posted as ${attribution}.`
-          : "Idea posted as Moderator. Your name is not shown.",
+          ? `Idea submitted as ${attribution}. IUB-Genex AI screening publishes clear posts immediately; flagged posts wait for review.`
+          : "Idea submitted as Moderator. Your name is not shown. IUB-Genex AI screening publishes clear posts immediately; flagged posts wait for review.",
       );
       setQuery("");
       await loadIdeas("");
@@ -217,8 +217,8 @@ export function PortalIdeaComposer({
       setCommentBody("");
       setNotice(
         role === "admin"
-          ? `Comment posted as ${attribution}.`
-          : "Comment posted as Moderator. Your name is not shown.",
+          ? `Comment submitted as ${attribution}. IUB-Genex AI screening publishes clear comments immediately; flagged comments wait for review.`
+          : "Comment submitted as Moderator. Your name is not shown. IUB-Genex AI screening publishes clear comments immediately; flagged comments wait for review.",
       );
       await refreshSelected();
       onPosted?.();
@@ -264,10 +264,13 @@ export function PortalIdeaComposer({
       </div>
       <p className="mt-2 max-w-3xl text-[11px] leading-5 text-muted">
         {role === "admin"
-          ? `Posts made here are published immediately and shown as "${attribution}".`
-          : 'Posts made here are published immediately and shown only as "Moderator". Your moderator name is hidden.'}{" "}
-        Search posts below to open the full post and all of its comments. You
-        can add and pin official comments from there.
+          ? `Official posts made here are shown as "${attribution}".`
+          : 'Official posts made here are shown only as "Moderator". Your moderator name is hidden.'}{" "}
+        IUB-Genex AI screens portal posts and comments automatically; clear
+        content publishes immediately and flagged content goes to moderator
+        review. AI can make mistakes. Portal posting targets permanent Ideas
+        only. Search posts below to open the full post and all of its comments.
+        You can add and pin official comments from there.
       </p>
 
       {error && (

@@ -58,7 +58,7 @@ Deferred / excluded:
 5. Open the popup, enter your own IRAS ID and password, and choose **Sync from IRAS**. Keep the popup open for about 1–2 minutes.
 6. Keep **IUB Genex → IRAS sync** open in the same browser. The snapshot appears and saves automatically.
 
-> **Distribution note:** loading an unpacked folder is only for development. Real users should install the extension once from a browser store listing (Chrome Web Store / Edge Add-ons), which is still a planned release step. Users should never have to load the source folder themselves.
+> **Distribution note:** loading an unpacked folder is only for development. Edge and Firefox store packages can be prepared, but public submission is pending written IUB/IRAS authorization and a reviewer test plan. Users should never have to load the source folder themselves.
 
 See [`STORE_PUBLISHING.md`](./STORE_PUBLISHING.md) for the store upload steps and preview package.
 

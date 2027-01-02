@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "IUB Genex Bridge (unofficial)",
+  "version": "0.4.5",
+  "description": "Syncs your own IRAS data from the extension popup and sends a sanitized snapshot to IUB Genex. Unofficial; use at your own risk.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": ["storage", "declarativeNetRequestWithHostAccess"],
+  "host_permissions": [
+    "https://iras.iub.edu.bd/*",
+    "https://irasv1.iub.edu.bd/*"
+  ],
+  "background": {
+    "scripts": ["src/background.js"],
+    "type": "module"
+  },
+  "action": {
+    "default_title": "IUB Genex Bridge",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png"
+    },
+    "default_popup": "src/popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://iub-genex.vercel.app/*",
+        "https://iub-genex.smsmorsalin.workers.dev/*"
+      ],
+      "js": ["src/app-bridge.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "iub-genex-bridge@smsmorsalin.workers.dev",
+      "strict_min_version": "142.0",
+      "data_collection_permissions": {
+        "required": [
+          "authenticationInfo",
+          "personallyIdentifyingInfo",
+          "websiteContent"
+        ]
+      }
+    }
+  }
+}

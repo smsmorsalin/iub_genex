@@ -43,13 +43,19 @@ describe("community validation schemas", () => {
     ).toBe(false);
   });
 
-  it("only blocks contact details in project-mate posts and comments", () => {
+  it("allows only @iub.edu.bd contact emails in temporary posts and comments", () => {
     const projectPost = {
       title: "Looking for project teammates",
       body: "I am looking for two students to build a data visualization project.",
       category: "project_mates",
     };
     expect(temporaryPostSchema.safeParse(projectPost).success).toBe(true);
+    expect(
+      temporaryPostSchema.safeParse({
+        ...projectPost,
+        body: "Email me at student@iub.edu.bd to join our group.",
+      }).success,
+    ).toBe(true);
     expect(
       temporaryPostSchema.safeParse({
         ...projectPost,
@@ -65,13 +71,43 @@ describe("community validation schemas", () => {
     expect(
       temporaryPostSchema.safeParse({
         ...projectPost,
+        body: "Visit https://example.invalid/project to join our group.",
+      }).success,
+    ).toBe(false);
+    expect(
+      temporaryPostSchema.safeParse({
+        ...projectPost,
         category: "course_suggestion",
         body: "Please email suggestions to course@example.com for discussion.",
+      }).success,
+    ).toBe(false);
+    expect(
+      temporaryPostSchema.safeParse({
+        ...projectPost,
+        category: "course_suggestion",
+        body: "Please email suggestions to student@iub.edu.bd for discussion.",
+      }).success,
+    ).toBe(true);
+    expect(
+      temporaryPostSchema.safeParse({
+        ...projectPost,
+        category: "faculty_review",
+        body: "Reach me on Telegram to discuss this faculty review.",
+      }).success,
+    ).toBe(false);
+    expect(
+      temporaryPostCommentSchema.safeParse({
+        body: "I can help with the project; message me on Telegram.",
+      }).success,
+    ).toBe(false);
+    expect(
+      temporaryPostCommentSchema.safeParse({
+        body: "I can help with the project; email me at student@iub.edu.bd.",
       }).success,
     ).toBe(true);
     expect(
       temporaryPostCommentSchema.safeParse({
-        body: "I can help with the project; message me on Telegram.",
+        body: "I can help with the project; email me at other@example.com.",
       }).success,
     ).toBe(false);
   });

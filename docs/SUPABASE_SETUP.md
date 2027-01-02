@@ -126,6 +126,14 @@ Migrations live in `supabase/migrations/` and are repeatable:
     pass the existing deterministic screen and sends flagged items to human
     moderation. Also rejects staff votes at the database boundary and
     constrains moderator invitations to non-IUB emails.
+11. `0011_temporary_posts_editing_and_notifications.sql` - separates
+    Temporary Posts (project mates, faculty review discussion, course
+    suggestions) from permanent Ideas; adds 7-day expiry and bounded cleanup;
+    allows only `@iub.edu.bd` contact emails in Temporary Posts/comments;
+    adds author edit RPCs with automatic rescreening; lets task-access staff
+    delete any post and notify the author; adds per-user notifications,
+    anonymous public attribution, and the pinned `IUB-Genex AI` reply; and
+    keeps voting and portal posting on permanent Ideas only.
 
 Apply them with the Supabase CLI:
 
@@ -207,10 +215,10 @@ dashboard and install/update the Supabase CLI, then:
    supabase db push --dry-run --remote
    ```
 
-   For this repository, expect only `0008`, `0009`, and `0010` to be pending
-   when `0001`-`0007` are recorded as applied. If the preview proposes any
-   earlier migration or unexpected changes, cancel and resolve the history or
-   schema mismatch first.
+   For this repository, expect only `0008`, `0009`, `0010`, and `0011` to be
+   pending when `0001`-`0007` are recorded as applied. If the preview proposes
+   any earlier migration or unexpected changes, cancel and resolve the history
+   or schema mismatch first.
 
 5. Apply the pending migrations and verify history:
 
@@ -219,7 +227,7 @@ dashboard and install/update the Supabase CLI, then:
    supabase migration list --remote
    ```
 
-   Confirm `0001`-`0010` match locally and remotely. Do not run `supabase db
+   Confirm `0001`-`0011` match locally and remotely. Do not run `supabase db
    reset` against production; that command is for the local development
    database.
 
@@ -451,20 +459,38 @@ row. Never add a public backdoor or client-side role grant.
   My tasks, and Directory. Admin portal sections are Overview, Admin access,
   Access control, Assignments, Departments, Advisors, Faculty, Courses, and
   Audit & events. Tabs show red count badges for pending items, and the
-  Overview bell/card shows unread broadcast notifications.
-- **Automatic screening:** new ideas, comments, faculty reviews, and feedback
-  run through a simple server-side keyword/spam screen. Idea posts/comments
-  without flags publish automatically; flagged items remain pending in the
-  moderation queues with `automod_flags`. Faculty reviews and feedback retain
-  their existing human review flow. The deterministic filter is not AI and may
-  miss harmful content or produce false positives.
-- **Self-delete:** ordinary verified IUB users can delete their own ideas
-  (which cascades their comments) and their own comments from the Ideas page.
-  Staff cannot use self-delete.
-- **Broadcasts:** owners and any account with task-access permissions can send
-  broadcasts to Everyone, Users, Moderators, or Admins. Recipients see a
-  notification bell with an unread red badge/count; clicking a message marks it
-  read and changes its visual state.
+  Overview bell/card shows unread broadcast and account notifications.
+- **Automatic screening:** new and edited ideas, Temporary Posts, comments,
+  faculty reviews, and feedback run through a simple server-side
+  keyword/pattern screen. Clear idea/post/comment content publishes
+  automatically; flagged items remain pending in the moderation queues with
+  `automod_flags`. Flagged edits of published content are hidden until
+  re-approved, while clear edits preserve accepted/in-progress/implemented
+  status. Faculty reviews and feedback retain their existing human review
+  flow. The deterministic `IUB-Genex AI` filter is not a machine-learning
+  model and may miss harmful content or produce false positives.
+- **Temporary Posts vs Ideas:** `/faculty-posts` uses separate temporary views
+  for project-mate requests, faculty review discussion, and course
+  suggestions. Temporary Posts and their comments are anonymous, expire after
+  7 days, and are deleted on page load in bounded batches by
+  `purge_expired_temporary_posts`. Only an `@iub.edu.bd` email is allowed as
+  contact information in Temporary Posts/comments; other emails, phones,
+  links, and handles are rejected in the UI and database triggers. Permanent
+  Ideas use the regular Ideas views and RPCs; temporary categories are
+  rejected by `submit_idea` and portal posting.
+- **Editing:** ordinary verified IUB users can edit their own posts and
+  comments from both the Ideas and Temporary Posts pages. The edit RPCs
+  rescreen content automatically and write audit entries.
+- **Self-delete and staff deletion:** ordinary verified IUB users can delete
+  their own Ideas/Temporary Posts (which cascades comments) and their own
+  comments. Staff cannot use self-delete. Task-access `ideas.moderate` staff
+  (and the owner) can delete any post from the moderation queue; the author
+  receives a per-account notification with the optional reason.
+- **Broadcasts and account notifications:** owners and any account with
+  task-access permissions can send broadcasts to Everyone, Users, Moderators,
+  or Admins. Recipients see a notification bell with an unread red badge/count
+  covering both broadcasts and per-account moderation notifications; clicking
+  a message marks it read and read state persists.
 
 ## 6. Cloudflare edge protections
 
@@ -484,12 +510,13 @@ Function), not only in the browser.
   reporting. `src/lib/monitoring.ts` strips request bodies, cookies, headers,
   user emails/IPs, and sensitive keys (tokens, emails, review bodies, messages).
   Never send credentials, tokens, emails, or review text to logs.
-- **Automated screening:** idea posts/comments that pass the basic deterministic
-  keyword/pattern checks publish automatically; flagged submissions remain
-  pending for human moderation. Faculty reviews and feedback retain their
-  existing human review flows. This is not an AI/ML safety filter and may miss
-  harmful content or produce false positives; reports and moderator queues
-  remain available.
+- **Automated screening:** new and edited ideas, Temporary Posts, and comments
+  that pass the basic deterministic keyword/pattern checks publish
+  automatically; flagged submissions and flagged edits remain pending/hidden
+  for human moderation. Faculty reviews and feedback retain their existing
+  human review flows. This is not an AI/ML safety filter and may miss harmful
+  content or produce false positives; reports and moderator queues remain
+  available.
 - **Quotas/rate limits:** RPCs include per-user daily quota checks for ideas,
   comments, reviews, feedback, and reports, plus a duplicate open-report
   constraint. Add Supabase Auth rate limits and Cloudflare WAF limits as
@@ -501,7 +528,7 @@ Use fictional test accounts in a staging Supabase project first; never commit
 real student data or credentials. Locally, `supabase db reset` creates the
 seeded admin/moderator/normal test accounts listed in section 2.
 
-- [ ] Run migrations `0001`-`0010` on a fresh project with no SQL errors.
+- [ ] Run migrations `0001`-`0011` on a fresh project with no SQL errors.
 - [ ] Confirm normal non-IUB and unverified Google accounts are rejected at
       sign-in and at the database boundary, except explicitly allowlisted admin
       emails and invited moderator emails.
@@ -530,8 +557,23 @@ seeded admin/moderator/normal test accounts listed in section 2.
       feedback/reports, delete their own ideas/comments, and cannot read
       pending ideas, hidden comments, other students' reviews, feedback
       queues, reports, audit logs, or owner tools.
-- [ ] Verify clean ideas/comments publish automatically while submissions
-      containing screened patterns stay pending with flags for human review.
+- [ ] Verify clean ideas/Temporary Posts/comments publish automatically while
+      submissions containing screened patterns stay pending with flags for
+      human review.
+- [ ] Verify a Temporary Post disappears from Ideas and from Temporary Posts
+      after 7 days (or with a past `expires_at`) and is removed by
+      `purge_expired_temporary_posts`.
+- [ ] Verify `@iub.edu.bd` contact emails are accepted in Temporary
+      Posts/comments while other emails, phone numbers, links, and handles are
+      rejected.
+- [ ] Verify an author can edit an Idea/Temporary Post/comment: clear edits
+      publish immediately, flagged edits hide pending re-review, and accepted/
+      in-progress/implemented status is preserved for clear edits.
+- [ ] Verify a task-access moderator can delete any post with an optional
+      reason, and the author sees the notification in the account bell.
+- [ ] Verify public pages show `Anonymous` for ordinary authors and a pinned
+      `IUB-Genex AI` reply with the "AI can make mistakes" note; synthetic AI
+      replies have no report/edit/delete controls.
 - [ ] Verify owner/moderator can send broadcasts to each audience; recipients
       see unread bell/tab badges, clicking marks read, and read state persists.
 - [ ] Verify a published review response never includes `author_id`, email,
@@ -546,3 +588,75 @@ seeded admin/moderator/normal test accounts listed in section 2.
 - [ ] Confirm `npm run build` and `npm run cf:build` pass with env vars unset
       (local-first mode) and with public vars set.
 - [ ] Run `npm test`, `npm run lint`, and `npx tsc --noEmit`.
+
+## 9. Step-by-step production publish guide
+
+Do not run `supabase db reset` against production. Never paste service-role
+keys, database passwords, Google client secrets, or real allowlist values into
+the repository, build variables, shell history, or chat logs.
+
+1. **Verify the local release.** Confirm only intended web-app files and docs
+   are staged or modified; leave unrelated extension work out of the web-app
+   release. Run:
+   ```bash
+   npx tsc --noEmit
+   npm test
+   npm run lint
+   npm run build
+   npm run cf:build
+   ```
+   `npm run cf:build` should pass both with the public Supabase build variables
+   unset (local-first mode) and with them set (community mode).
+2. **Confirm the database migration plan.** Ensure the Supabase CLI is linked to
+   the production project, then preview and apply pending migrations:
+   ```bash
+   supabase migration list --remote
+   supabase db push --dry-run --remote
+   supabase db push --remote
+   supabase migration list --remote
+   ```
+   For the current checkout, `0011_temporary_posts_editing_and_notifications`
+   should be the only pending migration, and all versions `0001`-`0011` should
+   match locally and remotely afterward.
+3. **Verify Supabase Auth settings.** In Supabase **Authentication -> URL
+   Configuration**, set the production Site URL and add
+   `<production-site-url>/auth/callback` (keep the localhost callback for local
+   development). Confirm Google OAuth credentials are configured, allowed
+   domains/redirects are exact, and an owner allowlist entry exists for the
+   intended admin account. Do not store those secrets or allowlist values in
+   Git.
+4. **Configure the Cloudflare Worker.** Connect the GitHub repository and
+   production branch to Cloudflare Workers Builds with:
+   - Build command: `npm run cf:build`
+   - Deploy command: `npx wrangler deploy`
+   - Build variables: the public project URL, publishable/anon key, and
+     optional Sentry DSN (same names as `.env.example`)
+   Use only browser-safe public values. Changing these variables requires a new
+   build and deploy.
+5. **Publish the web app.** Either push the approved commit to the production
+   branch to trigger Cloudflare Workers Builds, or deploy from an authenticated
+   machine:
+   ```bash
+   npx wrangler login
+   npm run cf:deploy
+   ```
+   If you deploy from the CLI, make sure the current checkout contains only
+   the intended web-app release.
+6. **Smoke-test production.** Open the deployed site and verify:
+   - Home and local-first academic routes load without community access.
+   - Google sign-in redirects back through `/auth/callback`; unauthorized
+     non-IUB accounts are rejected, while an allowlisted owner can open
+     `/admin`.
+   - `/faculty-posts` and `/ideas` load for a verified IUB student; clear posts
+     and comments publish, flagged content stays pending, and only
+     `@iub.edu.bd` contact emails are accepted in Temporary Posts.
+   - Author edit/delete works, expired Temporary Posts are absent, and a
+     task-access moderator can delete a post with a reason that appears in the
+     author's notification bell.
+   - `/moderator` tabs and notification badges show expected counts; a
+     broadcast can be sent and marked read across sessions.
+7. **Watch after launch.** Check Cloudflare Worker logs/build status and
+   Supabase logs/rate limits. If a deployment is faulty, roll back to the
+   previous good Worker deployment in Cloudflare and do not run destructive
+   database commands; restore from a Supabase backup only if data recovery is
+   actually required.

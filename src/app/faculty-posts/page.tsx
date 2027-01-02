@@ -11,7 +11,7 @@ export default function TemporaryPostsRoute() {
       <PageHeader
         eyebrow="Community"
         title="Temporary Posts"
-        description="Find project teammates, discuss faculty reviews, and suggest courses. Posting and commenting require a verified IUB student account; staff accounts can only read."
+        description="Find project teammates, discuss faculty reviews, and suggest courses. Temporary posts are anonymous, stay live for 7 days, and are then removed automatically. Only an @iub.edu.bd email is allowed as contact info. Posting and commenting require a verified IUB student account; staff accounts can only read."
       />
       <ProtectedModule title="Sign in to explore temporary posts">
         <FacultyPostsPage />

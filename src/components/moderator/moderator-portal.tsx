@@ -10,6 +10,7 @@ import {
   MessageSquareText,
   ShieldCheck,
   Star,
+  Trash2,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import {
@@ -64,6 +65,7 @@ import {
   moderateIdea,
   moderateIdeaComment,
   setIdeaPinned,
+  staffDeleteIdea,
   type IdeaStatus,
   type ModeratorIdea,
   type ModeratorIdeaComment,
@@ -240,8 +242,8 @@ function IdeasModeration({
 
   return (
     <SectionShell
-      eyebrow="Ideas"
-      title="Idea moderation queue"
+      eyebrow="Community"
+      title="Post moderation queue"
       icon={<Lightbulb className="h-[18px] w-[18px]" />}
       count={total}
       onRefresh={() => void load(0)}
@@ -316,7 +318,7 @@ function IdeasModeration({
                                 [idea.id]: event.target.value,
                               }))
                             }
-                            placeholder="Shown in the audit log"
+                            placeholder="Optional note: shown in the audit log and in the author notification if you delete the post"
                           />
                         </label>
                         <button
@@ -331,7 +333,7 @@ function IdeasModeration({
                                   selected,
                                   reasons[idea.id] ?? "",
                                 ),
-                              "Idea status updated.",
+                              "Post status updated.",
                             )
                           }
                           className="btn btn-primary h-9 px-3 text-xs"
@@ -340,22 +342,52 @@ function IdeasModeration({
                         </button>
                       </div>
                     )}
-                    {canPin && (
-                      <button
-                        type="button"
-                        disabled={busyId === idea.id}
-                        onClick={() =>
-                          void runAction(
-                            idea.id,
-                            () => setIdeaPinned(idea.id, !idea.is_pinned),
-                            idea.is_pinned ? "Idea unpinned." : "Idea pinned.",
-                          )
-                        }
-                        className="btn btn-secondary h-8 px-3 text-[11px]"
-                      >
-                        {idea.is_pinned ? "Unpin" : "Pin idea"}
-                      </button>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {canPin && (
+                        <button
+                          type="button"
+                          disabled={busyId === idea.id}
+                          onClick={() =>
+                            void runAction(
+                              idea.id,
+                              () => setIdeaPinned(idea.id, !idea.is_pinned),
+                              idea.is_pinned ? "Idea unpinned." : "Idea pinned.",
+                            )
+                          }
+                          className="btn btn-secondary h-8 px-3 text-[11px]"
+                        >
+                          {idea.is_pinned ? "Unpin" : "Pin idea"}
+                        </button>
+                      )}
+                      {canModerate && (
+                        <button
+                          type="button"
+                          disabled={busyId === idea.id}
+                          onClick={() => {
+                            if (
+                              !window.confirm(
+                                `Delete "${idea.title}"? This removes the post and all comments, and notifies the author.`,
+                              )
+                            ) {
+                              return;
+                            }
+                            void runAction(
+                              idea.id,
+                              () =>
+                                staffDeleteIdea(
+                                  idea.id,
+                                  reasons[idea.id] ?? "",
+                                ),
+                              "Post deleted and the author was notified.",
+                            );
+                          }}
+                          className="btn btn-ghost h-8 px-3 text-[11px] text-danger"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Delete post
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
               </li>

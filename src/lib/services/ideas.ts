@@ -23,6 +23,7 @@ export type PublicIdea = {
   author_display_name: string;
   vote_count: number;
   is_own?: boolean;
+  expires_at?: string | null;
 };
 
 export type MyIdea = Omit<PublicIdea, "author_display_name" | "is_own"> & {
@@ -42,6 +43,20 @@ export type PublicIdeaComment = {
   author_display_name: string;
   is_pinned?: boolean;
   is_own?: boolean;
+  is_ai_reply?: boolean;
+};
+
+export type EditIdeaResult = {
+  id: string;
+  status: IdeaStatus;
+  flagged: boolean;
+  published_at: string | null;
+};
+
+export type EditCommentResult = {
+  id: string;
+  status: "pending" | "published" | "hidden";
+  flagged: boolean;
 };
 
 export type MyIdeaComment = {
@@ -61,6 +76,7 @@ export type ModeratorIdeaComment = {
   author_display_name: string;
   automod_flags?: string[];
   is_pinned?: boolean;
+  post_category?: string;
 };
 
 export const TEMPORARY_POST_CATEGORIES = [
@@ -83,9 +99,8 @@ export async function listPublicIdeas(offset = 0, limit = 20) {
 
 export async function listPublicTemporaryPosts(offset = 0, limit = 50) {
   const { data, error, count } = await requireSupabase()
-    .from("public_ideas")
+    .from("public_temporary_posts")
     .select("*", { count: "exact" })
-    .in("category", [...TEMPORARY_POST_CATEGORIES])
     .order("is_pinned", { ascending: false })
     .order("published_at", { ascending: false, nullsFirst: false })
     .order("created_at", { ascending: false })
@@ -97,6 +112,16 @@ export async function listPublicTemporaryPosts(offset = 0, limit = 50) {
 export async function listMyIdeas(offset = 0, limit = 20) {
   const { data, error, count } = await requireSupabase()
     .from("my_ideas")
+    .select("*", { count: "exact" })
+    .order("created_at", { ascending: false })
+    .range(offset, offset + limit - 1);
+  if (error) throw error;
+  return { items: (data ?? []) as MyIdea[], total: count ?? 0 };
+}
+
+export async function listMyTemporaryPosts(offset = 0, limit = 50) {
+  const { data, error, count } = await requireSupabase()
+    .from("my_temporary_posts")
     .select("*", { count: "exact" })
     .order("created_at", { ascending: false })
     .range(offset, offset + limit - 1);
@@ -127,9 +152,35 @@ export async function listPublicComments(ideaId: string, offset = 0, limit = 50)
   return (data ?? []) as PublicIdeaComment[];
 }
 
+export async function listPublicTemporaryPostComments(
+  ideaId: string,
+  offset = 0,
+  limit = 50,
+) {
+  const { data, error } = await requireSupabase()
+    .from("public_temporary_post_comments")
+    .select("*")
+    .eq("idea_id", ideaId)
+    .order("is_pinned", { ascending: false })
+    .order("created_at", { ascending: true })
+    .range(offset, offset + limit - 1);
+  if (error) throw error;
+  return (data ?? []) as PublicIdeaComment[];
+}
+
 export async function listMyComments(offset = 0, limit = 20) {
   const { data, error, count } = await requireSupabase()
     .from("my_idea_comments")
+    .select("*", { count: "exact" })
+    .order("created_at", { ascending: false })
+    .range(offset, offset + limit - 1);
+  if (error) throw error;
+  return { items: (data ?? []) as MyIdeaComment[], total: count ?? 0 };
+}
+
+export async function listMyTemporaryPostComments(offset = 0, limit = 50) {
+  const { data, error, count } = await requireSupabase()
+    .from("my_temporary_post_comments")
     .select("*", { count: "exact" })
     .order("created_at", { ascending: false })
     .range(offset, offset + limit - 1);
@@ -147,6 +198,23 @@ export async function submitIdea(input: {
     p_body: input.body,
     p_category: input.category,
   });
+  if (error) throw error;
+  return data as string;
+}
+
+export async function submitTemporaryPost(input: {
+  title: string;
+  body: string;
+  category: string;
+}): Promise<string> {
+  const { data, error } = await requireSupabase().rpc(
+    "submit_temporary_post",
+    {
+      p_title: input.title,
+      p_body: input.body,
+      p_category: input.category,
+    },
+  );
   if (error) throw error;
   return data as string;
 }
@@ -198,6 +266,61 @@ export async function submitIdeaComment(
   });
   if (error) throw error;
   return data as string;
+}
+
+export async function submitTemporaryPostComment(
+  ideaId: string,
+  body: string,
+): Promise<string> {
+  return submitIdeaComment(ideaId, body);
+}
+
+export async function editMyIdea(
+  ideaId: string,
+  title: string,
+  body: string,
+): Promise<EditIdeaResult> {
+  const { data, error } = await requireSupabase().rpc("edit_my_idea", {
+    p_idea_id: ideaId,
+    p_title: title,
+    p_body: body,
+  });
+  if (error) throw error;
+  return data as EditIdeaResult;
+}
+
+export async function editMyIdeaComment(
+  commentId: string,
+  body: string,
+): Promise<EditCommentResult> {
+  const { data, error } = await requireSupabase().rpc("edit_my_idea_comment", {
+    p_comment_id: commentId,
+    p_body: body,
+  });
+  if (error) throw error;
+  return data as EditCommentResult;
+}
+
+export async function staffDeleteIdea(
+  ideaId: string,
+  reason = "",
+): Promise<void> {
+  const { error } = await requireSupabase().rpc("staff_delete_idea", {
+    p_idea_id: ideaId,
+    p_reason: reason.trim() || null,
+  });
+  if (error) throw error;
+}
+
+export async function purgeExpiredTemporaryPosts(
+  limit = 100,
+): Promise<number> {
+  const { data, error } = await requireSupabase().rpc(
+    "purge_expired_temporary_posts",
+    { p_limit: limit },
+  );
+  if (error) throw error;
+  return Number(data ?? 0);
 }
 
 export async function listModeratorIdeas(offset = 0, limit = 25) {
@@ -286,9 +409,13 @@ export async function setIdeaCommentPinned(
 
 export async function searchModeratorIdeas(query: string, limit = 25) {
   const filter = buildModeratorIdeasFilter(query);
+  // Portal posting targets permanent Ideas only; Temporary Posts are separate.
   let request = requireSupabase()
     .from("moderator_ideas")
-    .select("*", { count: "exact" });
+    .select("*", { count: "exact" })
+    .neq("category", "project_mates")
+    .neq("category", "faculty_review")
+    .neq("category", "course_suggestion");
   if (filter) {
     request = request.or(filter);
   }

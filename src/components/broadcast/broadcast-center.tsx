@@ -32,6 +32,11 @@ import {
   type MyBroadcast,
   type SentBroadcast,
 } from "@/lib/services/broadcasts";
+import {
+  listMyNotifications,
+  markNotificationRead,
+  type AccountNotification,
+} from "@/lib/services/notifications";
 import { formatCommunityDate, LoadingRow, ErrorNote } from "@/components/community/community-ui";
 
 function audienceLabel(value: BroadcastAudience): string {
@@ -42,12 +47,15 @@ function audienceLabel(value: BroadcastAudience): string {
 
 type BroadcastFeedValue = {
   items: MyBroadcast[];
+  notifications: AccountNotification[];
   loading: boolean;
   error: string | null;
   markingId: string | null;
+  notificationMarkingId: string | null;
   unreadCount: number;
   load: () => Promise<void>;
   markRead: (item: MyBroadcast) => Promise<void>;
+  markNotificationRead: (item: AccountNotification) => Promise<void>;
 };
 
 const BROADCAST_REFRESH_INTERVAL_MS = 30_000;
@@ -62,15 +70,20 @@ const BroadcastFeedContext = createContext<BroadcastFeedValue | null>(null);
 export function BroadcastFeedProvider({ children }: { children: ReactNode }) {
   const { status, user } = useAuth();
   const [items, setItems] = useState<MyBroadcast[]>([]);
+  const [notifications, setNotifications] = useState<AccountNotification[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [markingId, setMarkingId] = useState<string | null>(null);
+  const [notificationMarkingId, setNotificationMarkingId] = useState<
+    string | null
+  >(null);
   const authenticated = status === "authenticated";
   const userId = user?.id ?? null;
 
   const load = useCallback(async () => {
     if (!authenticated || !userId) {
       setItems([]);
+      setNotifications([]);
       setLoading(false);
       setError(null);
       return;
@@ -78,7 +91,12 @@ export function BroadcastFeedProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     setError(null);
     try {
-      setItems(await listMyBroadcasts(50));
+      const [broadcasts, accountNotifications] = await Promise.all([
+        listMyBroadcasts(50),
+        listMyNotifications(50),
+      ]);
+      setItems(broadcasts);
+      setNotifications(accountNotifications);
     } catch (caught) {
       captureError(caught);
       setError(friendlyError(caught));
@@ -124,22 +142,63 @@ export function BroadcastFeedProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const markNotificationReadItem = useCallback(
+    async (item: AccountNotification) => {
+      if (item.is_read) return;
+      setNotificationMarkingId(item.id);
+      setError(null);
+      try {
+        await markNotificationRead(item.id);
+        const readAt = new Date().toISOString();
+        setNotifications((current) =>
+          current.map((row) =>
+            row.id === item.id
+              ? { ...row, is_read: true, read_at: readAt }
+              : row,
+          ),
+        );
+      } catch (caught) {
+        captureError(caught);
+        setError(friendlyError(caught));
+      } finally {
+        setNotificationMarkingId(null);
+      }
+    },
+    [],
+  );
+
   const unreadCount = useMemo(
-    () => items.filter((item) => !item.is_read).length,
-    [items],
+    () =>
+      items.filter((item) => !item.is_read).length +
+      notifications.filter((item) => !item.is_read).length,
+    [items, notifications],
   );
 
   const value = useMemo<BroadcastFeedValue>(
     () => ({
       items,
+      notifications,
       loading,
       error,
       markingId,
+      notificationMarkingId,
       unreadCount,
       load,
       markRead,
+      markNotificationRead: markNotificationReadItem,
     }),
-    [items, loading, error, markingId, unreadCount, load, markRead],
+    [
+      items,
+      notifications,
+      loading,
+      error,
+      markingId,
+      notificationMarkingId,
+      unreadCount,
+      load,
+      markRead,
+      markNotificationReadItem,
+    ],
   );
 
   return (
@@ -157,6 +216,125 @@ export function useBroadcastFeed(): BroadcastFeedValue {
     );
   }
   return context;
+}
+
+function AccountNotificationList({
+  items,
+  loading,
+  error,
+  markingId,
+  onMarkRead,
+  onRefresh,
+}: {
+  items: AccountNotification[];
+  loading: boolean;
+  error: string | null;
+  markingId: string | null;
+  onMarkRead: (item: AccountNotification) => void;
+  onRefresh: () => void;
+}) {
+  const unread = items.filter((item) => !item.is_read).length;
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-semibold text-ink">
+          Account notifications {unread > 0 ? `(${unread} unread)` : ""}
+        </p>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={loading}
+          aria-label="Refresh account notifications"
+          className="btn btn-ghost h-7 px-2 text-[11px]"
+        >
+          <RefreshCw className={cn("h-3 w-3", loading && "animate-spin")} />
+          Refresh
+        </button>
+      </div>
+      {error && (
+        <div className="mt-2">
+          <ErrorNote message={error} onRetry={onRefresh} />
+        </div>
+      )}
+      {loading && items.length === 0 ? (
+        <LoadingRow label="Loading account notifications..." />
+      ) : items.length === 0 ? (
+        <p className="mt-2 text-[11px] text-muted">
+          No account notifications yet. Moderation updates, including post
+          removals, appear here.
+        </p>
+      ) : (
+        <ul className="mt-2 max-h-80 space-y-2 overflow-y-auto pr-1">
+          {items.map((item) => {
+            const unreadRow = !item.is_read;
+            return (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => onMarkRead(item)}
+                  disabled={markingId === item.id}
+                  aria-label={
+                    unreadRow
+                      ? `Mark notification "${item.title}" as read`
+                      : `Notification "${item.title}" (already read)`
+                  }
+                  className={cn(
+                    "focus-ring w-full rounded-xl border p-3 text-left transition",
+                    unreadRow
+                      ? "border-brand/35 bg-brand-soft/50 hover:border-brand/60"
+                      : "border-line bg-surface-2/40 opacity-75 hover:opacity-100",
+                  )}
+                >
+                  <div className="flex items-start gap-2">
+                    <span
+                      className={cn(
+                        "mt-1 h-2 w-2 shrink-0 rounded-full",
+                        unreadRow ? "bg-danger" : "bg-transparent",
+                      )}
+                      aria-hidden
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={cn(
+                          "text-xs",
+                          unreadRow
+                            ? "font-semibold text-ink"
+                            : "font-medium text-ink-2",
+                        )}
+                      >
+                        {item.title}
+                      </p>
+                      <p className="mt-1 whitespace-pre-line text-[11px] leading-5 text-ink-2">
+                        {item.body}
+                      </p>
+                      <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] text-muted">
+                        <span className="badge px-1.5 py-0 text-[9px]">
+                          {item.kind === "moderation" ? "Moderation" : "System"}
+                        </span>
+                        <span>{formatCommunityDate(item.created_at)}</span>
+                        <span
+                          className={cn(
+                            "ml-auto inline-flex items-center gap-1",
+                            unreadRow ? "text-danger" : "text-success",
+                          )}
+                        >
+                          {unreadRow ? "Unread" : (
+                            <>
+                              <CheckCheck className="h-3 w-3" /> Read
+                            </>
+                          )}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 function BroadcastList({
@@ -179,7 +357,7 @@ function BroadcastList({
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold text-ink">
-          Notifications {unread > 0 ? `(${unread} unread)` : ""}
+          Broadcast notifications {unread > 0 ? `(${unread} unread)` : ""}
         </p>
         <button
           type="button"
@@ -283,12 +461,15 @@ function BroadcastList({
 export function BroadcastBell() {
   const {
     items,
+    notifications,
     loading,
     error,
     markingId,
+    notificationMarkingId,
     unreadCount,
     load,
     markRead,
+    markNotificationRead,
   } = useBroadcastFeed();
   const [open, setOpen] = useState(false);
 
@@ -318,13 +499,21 @@ export function BroadcastBell() {
           />
           <div
             role="dialog"
-            aria-label="Broadcast notifications"
-            className="card absolute right-0 top-full z-50 mt-2 w-[min(360px,calc(100vw-2rem))] p-3 shadow-xl"
+            aria-label="Notifications"
+            className="card absolute right-0 top-full z-50 mt-2 w-[min(390px,calc(100vw-2rem))] space-y-4 p-3 shadow-xl"
           >
+            <AccountNotificationList
+              items={notifications}
+              loading={loading}
+              error={error}
+              markingId={notificationMarkingId}
+              onMarkRead={(item) => void markNotificationRead(item)}
+              onRefresh={() => void load()}
+            />
             <BroadcastList
               items={items}
               loading={loading}
-              error={error}
+              error={null}
               markingId={markingId}
               onMarkRead={(item) => void markRead(item)}
               onRefresh={() => void load()}
@@ -341,11 +530,14 @@ export function BroadcastCenter({ className }: { className?: string }) {
   const canSend = canSendBroadcasts(access);
   const {
     items,
+    notifications,
     loading,
     error,
     markingId,
+    notificationMarkingId,
     load,
     markRead,
+    markNotificationRead,
   } = useBroadcastFeed();
   const [sent, setSent] = useState<SentBroadcast[]>([]);
   const [sentLoading, setSentLoading] = useState(false);
@@ -435,14 +627,24 @@ export function BroadcastCenter({ className }: { className?: string }) {
           canSend && "lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]",
         )}
       >
-        <BroadcastList
-          items={items}
-          loading={loading}
-          error={error}
-          markingId={markingId}
-          onMarkRead={(item) => void markRead(item)}
-          onRefresh={() => void load()}
-        />
+        <div className="space-y-5">
+          <AccountNotificationList
+            items={notifications}
+            loading={loading}
+            error={null}
+            markingId={notificationMarkingId}
+            onMarkRead={(item) => void markNotificationRead(item)}
+            onRefresh={() => void load()}
+          />
+          <BroadcastList
+            items={items}
+            loading={loading}
+            error={error}
+            markingId={markingId}
+            onMarkRead={(item) => void markRead(item)}
+            onRefresh={() => void load()}
+          />
+        </div>
         {canSend && (
           <div className="space-y-4">
             <form

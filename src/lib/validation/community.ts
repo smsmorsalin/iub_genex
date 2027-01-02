@@ -21,12 +21,22 @@ export const ideaSchema = z.object({
 });
 export type IdeaInput = z.infer<typeof ideaSchema>;
 
-const projectMateContactPattern =
-  /(?:[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|https?:\/\/|www\.|(?:\+?\d[\d ().-]{7,}\d)|@[a-z0-9_][a-z0-9_.]{1,}|whatsapp|telegram|signal|wechat|facebook|instagram|discord|snapchat|contact\s+me|dm\s+me)/i;
+const emailAddressPattern = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
+const iubEmailPattern = /^[a-z0-9._%+-]+@iub\.edu\.bd$/i;
+const otherContactInfoPattern =
+  /(?:https?:\/\/|www\.|(?:\+?\d[\d ().-]{7,}\d)|@[a-z0-9_][a-z0-9_.]{1,}|whatsapp|telegram|signal|wechat|facebook|instagram|discord|snapchat)/i;
 
-export function hasProjectMateContactInfo(text: string): boolean {
-  return projectMateContactPattern.test(text);
+export function hasTemporaryPostContactInfo(text: string): boolean {
+  const emails = text.match(emailAddressPattern) ?? [];
+  if (emails.some((email) => !iubEmailPattern.test(email))) {
+    return true;
+  }
+  const withoutEmails = text.replace(emailAddressPattern, " ");
+  return otherContactInfoPattern.test(withoutEmails);
 }
+
+// Backwards-compatible alias for earlier imports.
+export const hasProjectMateContactInfo = hasTemporaryPostContactInfo;
 
 export const temporaryPostSchema = z
   .object({
@@ -35,15 +45,12 @@ export const temporaryPostSchema = z
     category: z.enum(["project_mates", "faculty_review", "course_suggestion"]),
   })
   .superRefine((post, context) => {
-    if (
-      post.category === "project_mates" &&
-      hasProjectMateContactInfo(`${post.title}\n${post.body}`)
-    ) {
+    if (hasTemporaryPostContactInfo(`${post.title}\n${post.body}`)) {
       context.addIssue({
         code: "custom",
         path: ["body"],
         message:
-          "Project-mate posts cannot include email addresses, phone numbers, links, or contact handles. Your verified IUB account identifies you.",
+          "Temporary posts may only include an @iub.edu.bd email as contact info. Other emails, phone numbers, links, or contact handles are not allowed.",
       });
     }
   });
@@ -54,12 +61,12 @@ export const temporaryPostCommentSchema = z
     body: trimmed(1, 3000, "Comment must be 1-3000 characters."),
   })
   .superRefine((comment, context) => {
-    if (hasProjectMateContactInfo(comment.body)) {
+    if (hasTemporaryPostContactInfo(comment.body)) {
       context.addIssue({
         code: "custom",
         path: ["body"],
         message:
-          "Project-mate comments cannot include email addresses, phone numbers, links, or contact handles. Your verified IUB account identifies you.",
+          "Temporary post comments may only include an @iub.edu.bd email as contact info. Other emails, phone numbers, links, or contact handles are not allowed.",
       });
     }
   });
